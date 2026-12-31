@@ -7,7 +7,7 @@
 window.CompApp = window.CompApp || {};
 CompApp.dbCloud = (function () {
   "use strict";
-  var PAGE = 1000;   // Supabase caps a select at 1000 rows/request — page through
+  var PAGE = 1000;   // Supabase caps a select at 1000 rows/request (db-max-rows) — page through
   var CHUNK = 500;   // rows per bulk upsert request
 
   function client() { return CompApp.supabaseClient(); }
@@ -15,21 +15,32 @@ CompApp.dbCloud = (function () {
   function toRow(record) { return { id: record.id, data: record }; }
   function fromRow(row) { var d = row.data; d.id = row.id; return d; }
 
-  function getAllVouchers() {
-    var out = [];
-    function page(from) {
-      // order by created_at + id (unique tiebreaker) — created_at alone isn't stable across paged
-      // requests when many rows share the same timestamp (e.g. one bulk-insert batch), which let
-      // ties land on both sides of a page boundary: some rows fetched twice, others skipped.
-      return client().from('vouchers').select('id,data').order('created_at', { ascending: false }).order('id', { ascending: true }).range(from, from + PAGE - 1).then(function (res) {
-        chk(res);
-        var rows = (res.data || []).map(fromRow);
-        out = out.concat(rows);
-        return rows.length === PAGE ? page(from + PAGE) : out;
-      });
+  // 한 테이블 전체를 읽는다. 첫 쪽을 받으면서 총 건수를 같이 받고, 나머지 쪽은 동시에 요청한다
+  // (예전엔 한 쪽씩 차례로 기다렸다). 정렬은 created_at + id — created_at만으로는 같은 시각에 들어간
+  // 행들(일괄 등록 한 묶음)의 순서가 요청마다 달라져, 쪽 경계에서 일부는 두 번 오고 일부는 빠진다.
+  // 읽는 도중 새 행이 끼어들어 쪽이 밀릴 수 있으므로 마지막에 id로 한 번 더 중복을 걸러낸다.
+  function fetchAll(table, cols) {
+    function q(from, withCount) {
+      return client().from(table).select(cols, withCount ? { count: 'exact' } : undefined)
+        .order('created_at', { ascending: false }).order('id', { ascending: true }).range(from, from + PAGE - 1).then(chk);
     }
-    return page(0);
+    function dedupe(rows) { var seen = {}; return rows.filter(function (r) { if (seen[r.id]) return false; seen[r.id] = true; return true; }); }
+    return q(0, true).then(function (first) {
+      var rows = first.data || [];
+      if (typeof first.count !== 'number') {   // 총 건수를 못 받으면 예전처럼 차례로
+        var seq = function (from) { return q(from).then(function (res) { var d = res.data || []; rows = rows.concat(d); return d.length === PAGE ? seq(from + PAGE) : dedupe(rows); }); };
+        return rows.length === PAGE ? seq(PAGE) : dedupe(rows);
+      }
+      var rest = [];
+      for (var from = PAGE; from < first.count; from += PAGE) rest.push(q(from));
+      return Promise.all(rest).then(function (pages) {
+        pages.forEach(function (res) { rows = rows.concat(res.data || []); });
+        return dedupe(rows);
+      });
+    });
   }
+
+  function getAllVouchers() { return fetchAll('vouchers', 'id,data').then(function (rows) { return rows.map(fromRow); }); }
 
   function put(record) {
     return client().from('vouchers').upsert(toRow(record)).then(chk).then(function () { return record; });
@@ -68,27 +79,12 @@ CompApp.dbCloud = (function () {
     var row = { id: entry.id || CompApp.schema.uid(), data: entry };
     return client().from('audit_log').insert(row).then(chk);
   }
-  // Boot-time hydrate for the 감사 로그 view — most recent first, capped (avoid pulling unbounded
-  // history forever as it grows over years). A single .limit(N) request silently returns at most
-  // the project's PostgREST "db-max-rows" setting (1000 here) no matter what N is — confirmed the
-  // hard way when a handful of oversized same-batchId bulk data-cleanup writes (thousands of rows
-  // in one sitting) alone filled that 1000-row window and every older audit_log entry briefly
-  // disappeared from this view. Page through with .range() like getAllVouchers() so `limit` (raised
-  // to comfortably clear the current total, ~6,500 as of 2026-08-24) actually holds.
-  function getAuditLog(limit) {
-    limit = limit || 10000;
-    var out = [];
-    function page(from) {
-      var to = Math.min(from + PAGE, limit) - 1;
-      if (from > to) return out;
-      return client().from('audit_log').select('id,data,created_at').order('created_at', { ascending: false }).range(from, to).then(function (res) {
-        chk(res);
-        var rows = (res.data || []).map(function (row) { var d = row.data; d.id = d.id || row.id; return d; });
-        out = out.concat(rows);
-        return (rows.length === PAGE && out.length < limit) ? page(from + PAGE) : out;
-      });
-    }
-    return page(0);
+  // 감사 로그 전체(최신순). 감사 로그 화면을 처음 열 때 읽는다 — 부팅 때는 읽지 않는다.
+  // 건수 상한을 두지 않는다: 예전엔 최근 10,000건만 읽어서 그보다 오래된 기록이 화면에서 사라졌다.
+  function getAuditLog() {
+    return fetchAll('audit_log', 'id,data').then(function (rows) {
+      return rows.map(function (row) { var d = row.data; d.id = d.id || row.id; return d; });
+    });
   }
 
   // Import batch summaries (E, used in a later phase).

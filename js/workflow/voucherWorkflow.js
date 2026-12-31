@@ -20,14 +20,13 @@ CompApp.workflow = (function () {
 
   // F: global audit log — one entry per workflow action, independent of any single record's own
   // `history` array (which only that record's detail modal shows). Kept in CompApp.state.auditLog
-  // (newest first, capped) and mirrored to the Supabase `audit_log` table when cloud is enabled.
-  var AUDIT_CAP = 5000;
+  // (newest first) and mirrored to the Supabase `audit_log` table when cloud is enabled. 길이를 자르지
+  // 않는다 — 예전엔 5,000건에서 잘라서, 작업을 한 번 하면 감사 로그 화면에서 오래된 기록이 사라졌다.
   function pushAuditEntry(entry) {
     entry.id = entry.id || schema.uid();
     entry.ts = entry.ts || todayStr();
     entry.actor = entry.actor || operator.actor();
     state.auditLog.unshift(entry);
-    if (state.auditLog.length > AUDIT_CAP) state.auditLog.length = AUDIT_CAP;
     if (CompApp.cloudEnabled && CompApp.cloudEnabled()) {
       CompApp.dbCloud.logAudit(entry).catch(function (e) { console.warn('audit log cloud write failed', e); });
     }

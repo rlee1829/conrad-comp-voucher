@@ -52,10 +52,7 @@ window.CompApp = window.CompApp || {};
         var arr = CompApp.db.cache.records;
         arr.length = 0;
         Array.prototype.push.apply(arr, rows);
-        return CompApp.dbCloud.getAuditLog();
-      })
-      .then(function (auditRows) {
-        CompApp.state.auditLog = auditRows;
+        // 감사 로그는 여기서 읽지 않는다 — 그 화면을 처음 열 때 viewAuditLog가 읽는다.
         CompApp.workflow.autoExpireStale();
         boot();
       })

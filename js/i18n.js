@@ -596,7 +596,9 @@ CompApp.i18n = (function () {
     // ---- load / save status ----
     '서버에서 데이터를 불러오지 못했습니다': 'Could not load data from the server',
     '네트워크 연결을 확인한 뒤 다시 시도하세요. 데이터를 불러오기 전에는 조회·발행·수정을 할 수 없습니다.': 'Check your network connection and try again. Nothing can be viewed, issued or edited until the data loads.',
-    '다시 시도': 'Retry'
+    '다시 시도': 'Retry',
+    '불러오는 중…': 'Loading…',
+    '감사 로그를 불러오지 못했습니다.': 'Could not load the audit log.'
   };
 
   function t(s) {

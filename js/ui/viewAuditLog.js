@@ -13,6 +13,26 @@ CompApp.viewAuditLog = (function () {
 
   function entries() { return state.auditLog || []; }
 
+  // 클라우드 모드에서는 이 화면을 처음 열 때 서버에서 전체를 읽는다. 그 전까지 state.auditLog에는
+  // 이번 세션에서 내가 한 작업만 들어 있으므로, 읽어 온 목록에 아직 없는 항목만 맨 앞에 붙인다.
+  var cloud = !!(CompApp.cloudEnabled && CompApp.cloudEnabled());
+  var loaded = !cloud, loading = false, loadError = '';
+  function load() {
+    if (!cloud || loading) return;
+    loading = true; loadError = '';
+    CompApp.dbCloud.getAuditLog().then(function (rows) {
+      var have = {}; rows.forEach(function (e) { have[e.id] = true; });
+      var mine = entries().filter(function (e) { return !have[e.id]; });
+      state.auditLog = mine.concat(rows);
+      loaded = true; loading = false;
+      if (state.view === 'auditlog') render();
+    }).catch(function (e) {
+      loading = false; loadError = (e && e.message) ? e.message : String(e);
+      console.warn('audit log load failed', e);
+      if (state.view === 'auditlog') render();
+    });
+  }
+
   function filtered() {
     var actorText = ($('alFilterActor').value || '').trim().toLowerCase();
     var actionSel = $('alFilterAction').value || '';
@@ -51,6 +71,16 @@ CompApp.viewAuditLog = (function () {
   }
 
   function render() {
+    if (!loaded) {
+      if (!loading && !loadError) load();
+      $('alTitle').textContent = t('감사 로그');
+      $('alPager').innerHTML = '';
+      $('alTable').innerHTML = '<tbody><tr><td><div class="empty">' + (loadError
+        ? t('감사 로그를 불러오지 못했습니다.') + ' <span class="dim">' + esc(loadError) + '</span><br><button type="button" class="btn btn-ghost btn-sm" id="alRetry">' + t('다시 시도') + '</button>'
+        : t('불러오는 중…')) + '</div></td></tr></tbody>';
+      var rb = $('alRetry'); if (rb) rb.addEventListener('click', function () { loadError = ''; render(); });
+      return;
+    }
     populateActionFilter();
     var groups = groupEntries(filtered());
     var total = groups.length, pages = Math.max(1, Math.ceil(total / perPage));
@@ -89,5 +119,6 @@ CompApp.viewAuditLog = (function () {
     var r = CompApp.workflow.recById(b.dataset.detail); if (r) CompApp.workflow.showDetail(r);
   });
 
-  return { render: render };
+  // reload: 서버에서 다시 읽는다(이미 한 번 읽은 뒤에만 — 아직 안 열어 본 화면을 미리 읽지는 않는다).
+  return { render: render, reload: function () { if (loaded) load(); } };
 })();
