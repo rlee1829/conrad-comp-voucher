@@ -163,6 +163,13 @@ CompApp.schema = (function () {
   }
   function validDate(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(new Date(s + 'T00:00:00').getTime()); }
   function addMonths(ds, m) { var d = new Date(ds + 'T00:00:00'); if (isNaN(d)) return ''; var day = d.getDate(); d.setMonth(d.getMonth() + m); if (d.getDate() < day) d.setDate(0); return d.toISOString().slice(0, 10); }
+  // 발행 화면의 기본 만료일: 발행일에서 m개월 뒤 그 달의 말일. (예: 2026-07-28 + 12개월 → 2027-07-31)
+  // 문자열과 UTC 산술만 쓴다 — PC 시간대에 따라 하루씩 밀리지 않도록.
+  function monthEndAfter(ds, m) {
+    var p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ds || ''); if (!p) return '';
+    var d = new Date(Date.UTC(parseInt(p[1], 10), parseInt(p[2], 10) - 1 + m + 1, 0));
+    return isNaN(d) ? '' : d.toISOString().slice(0, 10);
+  }
   function daysUntil(ds) { if (!ds) return 99999; return Math.round((new Date(ds + 'T00:00:00') - new Date(todayStr() + 'T00:00:00')) / 86400000); }
   function effStatus(r) { if (r.status === 'ACTIVE' && r.valid && r.valid < todayStr()) return 'EXPIRED_PENDING'; return r.status; }
   function wasImported(r) { return (r.history || []).some(function (h) { return h.action === '가져오기'; }); }
@@ -197,7 +204,7 @@ CompApp.schema = (function () {
     saveCatalog: saveCatalog, loadCatalog: loadCatalog, applyCloudCatalog: applyCloudCatalog, saveRetired: saveRetired,
     getRetired: function () { return retired; },
     uid: uid, money: money, esc: esc, todayStr: todayStr, normDate: normDate, validDate: validDate,
-    addMonths: addMonths, daysUntil: daysUntil, effStatus: effStatus,
+    addMonths: addMonths, monthEndAfter: monthEndAfter, daysUntil: daysUntil, effStatus: effStatus,
     normalizeBlackoutTags: normalizeBlackoutTags, blackoutTagLabel: blackoutTagLabel, blackoutSummary: blackoutSummary
   };
 })();

@@ -174,6 +174,7 @@ CompApp.i18n = (function () {
     '예: 201268 임서영 / Atrio Kitchen (사번·이름·부서)': 'e.g. 201268 Name / Dept (ID · name · department)',
     '기본 유효기간': 'Default validity',
     '개월': ' months',
+    ' (말일까지)': ' (to month-end)',
     '바우처 종류 수정': 'Edit Voucher Type',
     '바우처 종류 추가': 'Add Voucher Type',
     '이 종류의 정보를 수정합니다.': 'Edit this type’s details.',

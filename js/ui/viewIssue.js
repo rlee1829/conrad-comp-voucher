@@ -38,7 +38,7 @@ CompApp.viewIssue = (function () {
   }
   function onProductChange() {
     var o = $('f-product').selectedOptions[0]; var m = o ? parseInt(o.dataset.months, 10) : 12;
-    $('prodhint').textContent = t('기본 유효기간') + ' ' + m + t('개월'); recalcValid();
+    $('prodhint').textContent = t('기본 유효기간') + ' ' + m + t('개월') + t(' (말일까지)'); recalcValid();
     if ($('f-serial')) $('f-serial').value = nextSerial(state.issueFam, $('f-product').value);
     renderSerialHint(); if ($('prodMenu')) renderProdMenu();
   }
@@ -124,7 +124,7 @@ CompApp.viewIssue = (function () {
   }
   function recalcValid() {
     var iss = normDate($('f-issued').value), o = $('f-product').selectedOptions[0], m = o ? parseInt(o.dataset.months, 10) : 12;
-    if (validDate(iss)) { CompApp.ui.setDate('f-issued', iss); CompApp.ui.setDate('f-valid', addMonths(iss, m)); }
+    if (validDate(iss)) { CompApp.ui.setDate('f-issued', iss); CompApp.ui.setDate('f-valid', schema.monthEndAfter(iss, m)); }
   }
   function renderSerialHint() {
     var b = $('f-batch').checked, q = b ? Math.max(1, parseInt($('f-qty').value, 10) || 1) : 1, s = $('f-serial').value.trim() || nextSerial(state.issueFam, $('f-product').value), m = /^([A-Za-z]+)(\s?)(\d+)$/.exec(s);
@@ -238,7 +238,7 @@ CompApp.viewIssue = (function () {
   function relabel() {
     rebuildProductOptions();
     var o = $('f-product').selectedOptions[0]; var m = o ? parseInt(o.dataset.months, 10) : 12;
-    $('prodhint').textContent = t('기본 유효기간') + ' ' + m + t('개월');
+    $('prodhint').textContent = t('기본 유효기간') + ' ' + m + t('개월') + t(' (말일까지)');
     renderProdMenu(); populatePurposePresets(); applyRoleUI(); renderSerialHint();
     $('f-remark').placeholder = state.issueFam === 'HR' ? t('예: 201268 임서영 / Atrio Kitchen (사번·이름·부서)') : t('추가 메모');
     if (blackoutEditor && blackoutEditor.relabel) blackoutEditor.relabel();
