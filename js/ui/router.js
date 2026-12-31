@@ -140,6 +140,13 @@ CompApp.router = (function () {
       // 개요 화면에서는 기간(ovState)도 "이번 달" 기본값으로 되돌려 진짜 새로고침처럼 동작하게 함 —
       // 그냥 refresh()만 하면 이전에 직접 지정한 기간이 그대로 남아 오래된 조회로 보일 수 있음.
       if (state.view === 'overview') state.ovState = { start: '', end: '' };
+      // 클라우드 모드에서는 서버에서 실제로 다시 읽는다(예전엔 화면만 다시 그려서, 실시간 연결이 끊긴
+      // 탭에서는 눌러도 옛 내용 그대로였다).
+      if (CompApp.resync) {
+        CompApp.resync().then(function () { renderCounts(); refresh(); toast(t('새로고침됨')); },
+          function () { renderCounts(); refresh(); toast(t('서버에서 다시 읽지 못했습니다. 네트워크 연결을 확인하세요.')); });
+        return;
+      }
       renderCounts(); refresh(); toast(t('새로고침됨'));
     });
     $('scopeSeg').addEventListener('click', function (e) {

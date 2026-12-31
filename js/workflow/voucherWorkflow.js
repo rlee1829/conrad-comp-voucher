@@ -40,9 +40,22 @@ CompApp.workflow = (function () {
   // Mirror a mutated record (or list of them) to Supabase in the background when cloud is enabled.
   // The in-memory array stays the source every view reads synchronously — this never blocks the UI.
   // 여러 건은 한 요청으로 묶어 보내고, 실패하면 dbCloud가 기억해 화면 위 알림 띠로 알린다(db-cloud.js).
+  // 목록에 더 이상 없는 건(창을 열어 둔 사이 다른 사람이 삭제한 건)은 저장하지 않는다 — 저장하면 되살아난다.
   function persist(list) {
     if (!(CompApp.cloudEnabled && CompApp.cloudEnabled())) return;
-    CompApp.dbCloud.save(list);
+    var live = {}; records().forEach(function (r) { live[r.id] = r; });
+    CompApp.dbCloud.save((Array.isArray(list) ? list : [list]).filter(function (r) { return live[r.id] === r; }));
+  }
+  // 창을 열 때의 상태를 기억해 두었다가, 누르는 순간 그 사이 다른 사람이 처리해 상태가 달라졌거나
+  // 삭제된 건이 있으면 막는다(예: 내가 승인 창을 열어 둔 사이 다른 승인자가 반려). 통과하면 true.
+  function staleGuard(list) {
+    var expect = list.map(function (r) { return r.status; });
+    return function (setErr) {
+      var n = list.filter(function (r, i) { return r.status !== expect[i] || recById(r.id) !== r; }).length;
+      if (!n) return true;
+      setErr(t('창을 열어 둔 사이 다른 사람이 ') + n + t('건을 처리했습니다. 창을 닫고 목록에서 다시 선택하세요.'));
+      return false;
+    };
   }
   function persistDelete(ids) {
     if (!(CompApp.cloudEnabled && CompApp.cloudEnabled())) return;
@@ -189,12 +202,14 @@ CompApp.workflow = (function () {
   // 관리자 전용: 선택한 바우처를 영구 삭제. 취소(VOID)와 달리 목록에서 완전히 제거됨 —
   // 오발행/테스트 데이터 정리용. 1단계 되돌리기로 복구 가능.
   function deleteModal(list) {
+    var notStale = staleGuard(list);
     modal({
       title: t('바우처 삭제'), sub: list.length + t('건을 목록에서 완전히 삭제합니다. 이 작업은 관리자만 할 수 있습니다.'),
       bodyHtml: '<div class="field"><label>' + t('삭제 사유') + '<span class="req">*</span></label><input type="text" id="m-reason" placeholder="' + esc(t('예: 오발행 / 테스트 데이터 / 중복 등록')) + '"></div>',
       wire: function (b) { b.querySelector('#m-reason').focus(); },
       buttons: [{ label: t2('취소', 'Cancel') }, {
         label: t('삭제'), cls: 'btn-danger', onClick: function (b, setErr) {
+          if (!notStale(setErr)) return false;
           var rn = b.querySelector('#m-reason').value.trim();
           if (!rn) { setErr(t('삭제 사유를 입력하세요.')); return false; }
           var before = snapshotBefore(list);
@@ -216,6 +231,7 @@ CompApp.workflow = (function () {
   // 승인자는 확인만 하면 되게 한다. 번호가 없는 요청은 승인할 수 없고(입력 필수) 대기함에 남는다 —
   // 나중에 번호가 나오면 [수정]이나 [일괄입력]으로 채워 넣은 뒤 승인하면 된다.
   function approveModal(list) {
+    var notStale = staleGuard(list);
     var mates = list.map(function (r) { return (r.mate || '').trim(); });
     var filled = mates.filter(Boolean);
     var uniq = filled.filter(function (v, i, a) { return a.indexOf(v) === i; });
@@ -231,6 +247,7 @@ CompApp.workflow = (function () {
       wire: function (b) { b.querySelector('#m-mate').focus(); },
       buttons: [{ label: t2('취소', 'Cancel') }, {
         label: t('승인 완료'), cls: 'btn-primary', onClick: function (b, setErr) {
+          if (!notStale(setErr)) return false;
           var mate = b.querySelector('#m-mate').value.trim();
           if (!mate) { setErr(t('Mate 승인번호는 필수입니다. 아직 번호가 없다면 승인하지 말고 대기함에 두세요.')); return false; }
           var before = snapshotBefore(list);
@@ -248,12 +265,14 @@ CompApp.workflow = (function () {
     });
   }
   function rejectModal(list) {
+    var notStale = staleGuard(list);
     modal({
       title: t('요청 반려'), sub: list.length + t('건을 반려 처리합니다. 반려 사유를 입력하세요.'),
       bodyHtml: '<div class="field"><label>' + t('반려 사유') + '<span class="req">*</span></label><input type="text" id="m-reason" placeholder="' + esc(t('예: 사유 불명확 / 중복 요청 / 예산 초과')) + '"></div>',
       wire: function (b) { b.querySelector('#m-reason').focus(); },
       buttons: [{ label: t2('취소', 'Cancel') }, {
         label: t('반려 처리'), cls: 'btn-danger', onClick: function (b, setErr) {
+          if (!notStale(setErr)) return false;
           var rn = b.querySelector('#m-reason').value.trim();
           if (!rn) { setErr(t('반려 사유를 입력하세요.')); return false; }
           var before = snapshotBefore(list);
@@ -275,6 +294,7 @@ CompApp.workflow = (function () {
   // 뒤늦게 등록하는 경우가 실무에서 가장 흔하기 때문. 대신 사용일이 만료일보다 늦으면 막는다
   // (그건 소급 등록이 아니라 만료 후 사용이므로 먼저 [연장]으로 만료일을 조정해야 함).
   function useModal(list) {
+    var notStale = staleGuard(list);
     var expiredCnt = list.filter(function (r) { return r.status === 'EXPIRED'; }).length;
     var minValid = list.reduce(function (m, r) { return (r.valid && (!m || r.valid < m)) ? r.valid : m; }, '');
     var defDate = (minValid && minValid < todayStr()) ? minValid : todayStr();  // 선택 건 전체에 유효한 가장 늦은 날짜
@@ -284,6 +304,7 @@ CompApp.workflow = (function () {
         + '<div class="field"><label>' + t('사용일') + '<span class="req">*</span></label>' + dateFieldHTML('m-date', defDate) + '</div><div class="field"><label>' + t('사용 메모') + ' <span class="opt">' + t('(선택)') + '</span></label><input type="text" id="m-note" placeholder="' + esc(t('예: 객실번호 / 투숙객명')) + '"></div>',
       buttons: [{ label: t2('취소', 'Cancel') }, {
         label: t('사용 처리'), cls: 'btn-primary', onClick: function (b, setErr) {
+          if (!notStale(setErr)) return false;
           var d = normDate(b.querySelector('#m-date').value);
           if (!validDate(d)) { setErr(t('사용일을 선택하세요.')); return false; }
           var late = list.filter(function (r) { return r.valid && d > r.valid; });
@@ -313,6 +334,7 @@ CompApp.workflow = (function () {
   // 브라우저는 실제로 출력됐는지 알려주지 않으므로 인쇄 뒤에도 사람이 완료를 확인한다.
   // 이미 인쇄된 건은 재인쇄로만 기록하고 픽업 단계는 건드리지 않는다.
   function markPrintedModal(list, snaps) {
+    var notStale = staleGuard(list);
     var fresh = list.filter(function (r) { return schema.pickupState(r) === 'TOPRINT'; });
     modal({
       title: t('인쇄 완료 표시'), sub: list.length + t('건을 인쇄 완료(픽업 대기)로 표시합니다.'),
@@ -320,6 +342,7 @@ CompApp.workflow = (function () {
         + '<div class="field"><label>' + t('인쇄일') + '<span class="req">*</span></label>' + dateFieldHTML('m-date', todayStr()) + '</div>',
       buttons: [{ label: t2('취소', 'Cancel') }, {
         label: t('인쇄 완료'), cls: 'btn-primary', onClick: function (b, setErr) {
+          if (!notStale(setErr)) return false;
           var d = normDate(b.querySelector('#m-date').value);
           if (!validDate(d)) { setErr(t('인쇄일을 입력하세요.')); return false; }
           var before = snapshotBefore(list);
@@ -450,6 +473,7 @@ CompApp.workflow = (function () {
   }
 
   function markPickedUpModal(list) {
+    var notStale = staleGuard(list);
     var notNotified = list.filter(function (r) { return !r.notifiedAt; }).length;
     modal({
       title: t('픽업 완료'), sub: list.length + t('건을 요청자가 수령한 것으로 처리합니다.'),
@@ -458,6 +482,7 @@ CompApp.workflow = (function () {
         + '<div class="field"><label>' + t('수령자') + ' <span class="opt">' + t('(선택)') + '</span></label><input type="text" id="m-by" placeholder="' + esc(t('비우면 요청자 이름으로 기록')) + '"></div>',
       buttons: [{ label: t2('취소', 'Cancel') }, {
         label: t('픽업 완료'), cls: 'btn-primary', onClick: function (b, setErr) {
+          if (!notStale(setErr)) return false;
           var d = normDate(b.querySelector('#m-date').value);
           if (!validDate(d)) { setErr(t('수령일을 입력하세요.')); return false; }
           var by = b.querySelector('#m-by').value.trim();
@@ -476,11 +501,13 @@ CompApp.workflow = (function () {
   }
 
   function extendModal(list) {
+    var notStale = staleGuard(list);
     modal({
       title: t('유효기간 연장'), sub: list.length + t('건 연장 · GM 재승인 필요'),
       bodyHtml: '<div class="field"><label>' + t('새 만료일') + '<span class="req">*</span></label>' + dateFieldHTML('m-valid', list[0].valid || '') + '</div><div class="field"><label>' + t('연장 승인 Mate 번호') + '<span class="req">*</span></label><input type="text" id="m-mate" placeholder="' + esc(t('예: 2026-2687')) + '"></div>',
       buttons: [{ label: t2('취소', 'Cancel') }, {
         label: t('연장'), cls: 'btn-primary', onClick: function (b, setErr) {
+          if (!notStale(setErr)) return false;
           var nv = normDate(b.querySelector('#m-valid').value), nm = b.querySelector('#m-mate').value.trim();
           if (!validDate(nv)) { setErr(t('새 만료일을 선택하세요.')); return false; }
           if (!nm) { setErr(t('연장 승인 Mate 번호는 필수입니다.')); return false; }
@@ -499,12 +526,14 @@ CompApp.workflow = (function () {
     });
   }
   function voidModal(list) {
+    var notStale = staleGuard(list);
     modal({
       title: t('취소 처리'), sub: list.length + t('건을 취소(VOID)합니다.'),
       bodyHtml: '<div class="field"><label>' + t('취소 사유') + '<span class="req">*</span></label><input type="text" id="m-reason" placeholder="' + esc(t('예: 오발행 / 요청 철회 / 분실')) + '"></div>',
       wire: function (b) { b.querySelector('#m-reason').focus(); },
       buttons: [{ label: t('닫기') }, {
         label: t('취소 처리'), cls: 'btn-danger', onClick: function (b, setErr) {
+          if (!notStale(setErr)) return false;
           var rn = b.querySelector('#m-reason').value.trim();
           if (!rn) { setErr(t('취소 사유를 입력하세요.')); return false; }
           var before = snapshotBefore(list);
@@ -557,6 +586,9 @@ CompApp.workflow = (function () {
     var catOpts = Object.keys(CAT_LABEL).map(function (c) { return '<option value="' + c + '" ' + (r.cat === c ? 'selected' : '') + '>' + schema.catLabel(c) + '</option>'; }).join('');
     var prodOpts = (r.product ? '' : '<option value="" selected>' + t('가져온 원문 유지: ') + esc(r.productText || '') + '</option>') + CATALOG[r.fam].map(function (p) { return '<option value="' + p.id + '" ' + (r.product === p.id ? 'selected' : '') + '>' + t(p.name) + '</option>'; }).join('');
     var boEditor = null;
+    // 창을 열 때의 값. 저장할 때 "내가 실제로 고친 칸"만 반영하려고 쓴다 — 창을 열어 둔 사이 다른 사람이
+    // 다른 칸을 바꿨다면, 내 창에 남아 있던 옛 값으로 그 변경을 되돌리지 않는다.
+    var orig = snapshotBefore(r)[0], origBo = schema.blackoutSummary(r);
     // 증서번호 수정은 승인자·관리자만 — 반려 후 재발행 시 실물 바우처(번호 찍힌 용지)가 승인자
     // 손에 그대로 남아있거나, 인쇄 중 훼손돼 그 번호를 다시 쓸 수 없게 된 경우를 바로잡는 용도.
     // 값을 비우면(다른 번호로 재사용 예정) 이 레코드는 [다음 발행 번호] 계산에서 빠진다.
@@ -591,7 +623,12 @@ CompApp.workflow = (function () {
             }
           }
           var before = snapshotBefore(r)[0];
-          var changes = []; function set(f, nv, lbl) { if (String(r[f] || '') !== String(nv || '')) { changes.push(lbl + ': ' + (r[f] || '—') + ' → ' + (nv || '—')); r[f] = nv; } }
+          if (recById(r.id) !== r) { setErr(t('창을 열어 둔 사이 이 바우처가 삭제되었습니다. 창을 닫아 주세요.')); return false; }
+          var changes = [];
+          function set(f, nv, lbl) {
+            if (String(orig[f] || '') === String(nv || '')) return;   // 내가 건드리지 않은 칸
+            if (String(r[f] || '') !== String(nv || '')) { changes.push(lbl + ': ' + (r[f] || '—') + ' → ' + (nv || '—')); r[f] = nv; }
+          }
           if (eSerialEl) set('serial', newSerial, '증서번호');
           set('product', b.querySelector('#e-product').value, '종류'); set('amount', parseInt(b.querySelector('#e-amount').value, 10) || 0, '금액');
           set('valid', normDate(b.querySelector('#e-valid').value), '만료일'); set('cat', b.querySelector('#e-cat').value, '사유');
@@ -599,8 +636,8 @@ CompApp.workflow = (function () {
           set('mate', b.querySelector('#e-mate').value.trim(), 'Mate'); set('remark', b.querySelector('#e-remark').value.trim(), '비고');
           set('reqEmail', b.querySelector('#e-reqmail').value.trim(), '요청자 이메일');
           var oldBoSummary = schema.blackoutSummary(r), newBoTags = boEditor ? boEditor.getTags() : schema.normalizeBlackoutTags(r);
-          r.blackoutTags = newBoTags; var newBoSummary = schema.blackoutSummary(r);
-          if (oldBoSummary !== newBoSummary) changes.push('Black-out: ' + (oldBoSummary || '—') + ' → ' + (newBoSummary || '—'));
+          var newBoSummary = schema.blackoutSummary(newBoTags);
+          if (newBoSummary !== origBo && newBoSummary !== oldBoSummary) { r.blackoutTags = newBoTags; changes.push('Black-out: ' + (oldBoSummary || '—') + ' → ' + (newBoSummary || '—')); }
           if (!changes.length) { toast(t('변경된 내용이 없습니다.')); return; }
           logHist(r, '수정', reason + ' [' + changes.join(', ') + ']'); persist(r); CompApp.router.refresh();
           var lbl = before.serial || t('(증서번호 없음)');

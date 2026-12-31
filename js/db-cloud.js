@@ -81,7 +81,7 @@ CompApp.dbCloud = (function () {
   // 않는다) 상태가 바뀔 때마다 onStatus 구독자에게 알린다 — app.js가 화면 위에 알림 띠와 [다시 저장]을 띄운다.
   // 또 여러 건을 한 건씩 동시에 보내지 않고 묶어서 보낸다(수백 건 선택 시 요청이 몰려 일부가 실패했었다).
   var unsavedPut = {}, unsavedDel = {}, unsavedAudit = [], inflight = 0, listeners = [];
-  function status() { return { inflight: inflight, unsaved: Object.keys(unsavedPut).length + Object.keys(unsavedDel).length + unsavedAudit.length }; }
+  function status() { return { live: live, inflight: inflight, unsaved: Object.keys(unsavedPut).length + Object.keys(unsavedDel).length, unsavedAudit: unsavedAudit.length }; }
   function onStatus(fn) { listeners.push(fn); }
   function notify() { var s = status(); listeners.forEach(function (fn) { try { fn(s); } catch (e) { console.warn(e); } }); }
   function inCache(id) { return CompApp.db.cache.records.some(function (r) { return r.id === id; }); }
@@ -122,10 +122,16 @@ CompApp.dbCloud = (function () {
 
   // Realtime: mirror remote row changes into CompApp.db.cache.records, then call onChanged()
   // (the caller debounces this into a re-render — see app.js).
+  // 서버에서 온 값으로 기존 객체의 내용을 바꾼다(객체 자체는 그대로). 예전엔 목록의 객체를 새 객체로
+  // 갈아 끼웠는데, 그러면 그때 열려 있던 창(수정·승인 등)이 옛 객체를 쥐고 있다가 저장하면서 다른
+  // 사람이 방금 바꾼 내용을 옛 값으로 덮어썼다.
+  function assignInto(target, src) { Object.keys(target).forEach(function (k) { delete target[k]; }); Object.assign(target, src); return target; }
+
+  var live = true, wasDown = false;
   function subscribe(onChanged) {
     var timer = null;
     function debounced() { clearTimeout(timer); timer = setTimeout(onChanged, 300); }
-    function upsertInto(arr, rec) { var i = arr.findIndex(function (x) { return x.id === rec.id; }); if (i === -1) arr.unshift(rec); else arr[i] = rec; }
+    function upsertInto(arr, rec) { var i = arr.findIndex(function (x) { return x.id === rec.id; }); if (i === -1) arr.unshift(rec); else assignInto(arr[i], rec); }
     function removeFrom(arr, id) { var i = arr.findIndex(function (x) { return x.id === id; }); if (i !== -1) arr.splice(i, 1); }
     client().channel('comp-voucher-vouchers')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'vouchers' }, function (payload) {
@@ -134,7 +140,46 @@ CompApp.dbCloud = (function () {
         else if (payload.new && payload.new.data) upsertInto(arr, fromRow(payload.new));
         debounced();
       })
-      .subscribe();
+      // 실시간 연결이 끊겼다가 다시 붙으면 그 사이 변경을 놓쳤을 수 있으므로 서버에서 전체를 다시 읽는다.
+      .subscribe(function (st) {
+        if (st === 'SUBSCRIBED') {
+          live = true; notify();
+          if (wasDown) { wasDown = false; resync().then(onChanged, function (e) { console.warn('resync after reconnect failed', e); }); }
+        } else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') {
+          live = false; wasDown = true; notify();
+        }
+      });
+  }
+
+  // 서버의 현재 내용으로 메모리의 목록을 맞춘다. 기존 객체는 내용만 바꿔 그대로 쓰고(열려 있는 창이
+  // 쥔 참조가 살아 있도록), 서버에 없는 건은 빼고, 새 건은 넣는다. 단 아직 서버에 저장하지 못한 내
+  // 변경(unsavedPut/unsavedDel)은 서버 값으로 되돌리지 않는다. 보내는 중인 저장이 있으면 끝난 뒤에 읽는다.
+  var resyncing = null;
+  function whenIdle(tries) {
+    if (!inflight || tries <= 0) return Promise.resolve();
+    return new Promise(function (res) { setTimeout(res, 200); }).then(function () { return whenIdle(tries - 1); });
+  }
+  function resync() {
+    if (resyncing) return resyncing;
+    var run = function (again) {
+      return whenIdle(50).then(getAllVouchers).then(function (rows) {
+        if (inflight && again > 0) return run(again - 1);   // 읽는 사이 저장이 시작됐으면 한 번 더
+        var arr = CompApp.db.cache.records, byId = {}, onServer = {};
+        arr.forEach(function (r) { byId[r.id] = r; });
+        var next = [];
+        rows.forEach(function (rec) {
+          onServer[rec.id] = true;
+          if (unsavedDel[rec.id]) return;
+          var cur = byId[rec.id];
+          next.push(!cur ? rec : (unsavedPut[rec.id] ? cur : assignInto(cur, rec)));
+        });
+        arr.forEach(function (r) { if (unsavedPut[r.id] && !onServer[r.id]) next.unshift(r); });
+        arr.length = 0;
+        Array.prototype.push.apply(arr, next);
+      });
+    };
+    resyncing = run(2).then(function () { resyncing = null; }, function (e) { resyncing = null; throw e; });
+    return resyncing;
   }
 
   // Global audit log (F) — one row per workflow action.
@@ -159,6 +204,6 @@ CompApp.dbCloud = (function () {
   return {
     getAllVouchers: getAllVouchers, put: put, putMany: putMany, remove: remove, subscribe: subscribe,
     logAudit: logAudit, getAuditLog: getAuditLog, logImportBatch: logImportBatch,
-    save: save, del: del, queueAudit: queueAudit, retryUnsaved: retryUnsaved, status: status, onStatus: onStatus
+    save: save, del: del, queueAudit: queueAudit, retryUnsaved: retryUnsaved, status: status, onStatus: onStatus, resync: resync
   };
 })();

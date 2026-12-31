@@ -21,6 +21,26 @@ window.CompApp = window.CompApp || {};
     if (CompApp.cloudEnabled && CompApp.cloudEnabled()) {
       var onRemoteChange = function () { CompApp.router.renderCounts(); CompApp.router.refresh(); };
       CompApp.dbCloud.subscribe(onRemoteChange);
+      // 서버에서 전체를 다시 읽어 화면을 맞춘다: [새로고침] 버튼, 네트워크 복귀, 오래 가려져 있던 탭으로
+      // 돌아왔을 때. 명단이 실제로 바뀐 경우에만 모드 자동 판정을 다시 돌린다(수동으로 고른 모드를 지키려고).
+      var listsKey = function () { return JSON.stringify([CompApp.operator.getApprovers(), CompApp.operator.getAdmins()]); };
+      CompApp.resync = function () {
+        var before = listsKey();
+        return Promise.all([CompApp.dbCloud.resync(), CompApp.metaStore.init()]).then(function () {
+          CompApp.schema.applyCloudCatalog();
+          if (listsKey() !== before) CompApp.operator.refreshRole();
+          CompApp.viewAuditLog.reload();
+          onRemoteChange();
+        });
+      };
+      var quiet = function () { CompApp.resync().catch(function (e) { console.warn('resync failed', e); }); };
+      window.addEventListener('online', quiet);
+      var hiddenAt = 0;
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) { hiddenAt = Date.now(); return; }
+        if (hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000) quiet();
+        hiddenAt = 0;
+      });
       // 공유 설정(승인자·관리자 명단 등)이 다른 브라우저에서 바뀌면 내 모드도 자동 판정을 다시 돌린다.
       CompApp.metaStore.subscribe(function () { CompApp.operator.refreshRole(); onRemoteChange(); });
     }
@@ -46,10 +66,16 @@ window.CompApp = window.CompApp || {};
     var t = function (s) { return CompApp.i18n ? CompApp.i18n.t(s) : s; };
     var bar = document.getElementById('syncBanner'), msg = document.getElementById('syncMsg'), btn = document.getElementById('syncRetry');
     var busy = false;
+    var liveNote = document.getElementById('liveNote');
     function paint(s) {
-      bar.hidden = !s.unsaved;
-      if (!s.unsaved) return;
-      msg.textContent = t('서버에 저장되지 않은 변경이 ') + s.unsaved + t('건 있습니다. 이 창을 닫거나 새로 고치면 사라집니다.');
+      liveNote.hidden = s.live;
+      if (!s.live) liveNote.textContent = t('실시간 연결 끊김 · 다시 연결되면 최신 내용을 읽습니다');
+      bar.hidden = !(s.unsaved || s.unsavedAudit);
+      if (bar.hidden) return;
+      // 바우처 변경이 남아 있으면 그 건수를, 바우처는 저장됐고 작업 이력만 남았으면 이력 건수를 보여 준다.
+      msg.textContent = s.unsaved
+        ? t('서버에 저장되지 않은 변경이 ') + s.unsaved + t('건 있습니다. 이 창을 닫거나 새로 고치면 사라집니다.')
+        : t('서버에 저장되지 않은 작업 이력이 ') + s.unsavedAudit + t('건 있습니다. 이 창을 닫거나 새로 고치면 사라집니다.');
       btn.textContent = busy ? t('저장 중…') : t('다시 저장');
       btn.disabled = busy;
     }
@@ -63,7 +89,7 @@ window.CompApp = window.CompApp || {};
     });
     window.addEventListener('beforeunload', function (e) {
       var s = CompApp.dbCloud.status();
-      if (s.unsaved || s.inflight) { e.preventDefault(); e.returnValue = ''; }
+      if (s.unsaved || s.unsavedAudit || s.inflight) { e.preventDefault(); e.returnValue = ''; }
     });
   }
 

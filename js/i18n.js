@@ -600,12 +600,18 @@ CompApp.i18n = (function () {
     '불러오는 중…': 'Loading…',
     '감사 로그를 불러오지 못했습니다.': 'Could not load the audit log.',
     '서버에 저장되지 않은 변경이 ': 'Changes not saved to the server: ',
+    '서버에 저장되지 않은 작업 이력이 ': 'Audit entries not saved to the server: ',
     '건 있습니다. 이 창을 닫거나 새로 고치면 사라집니다.': '. They will be lost if you close or reload this window.',
     '다시 저장': 'Save again',
     '저장 중…': 'Saving…',
     '저장되지 않았던 변경을 모두 저장했습니다.': 'All pending changes have been saved.',
     '아직 저장되지 않았습니다. 네트워크 연결을 확인하세요.': 'Still not saved. Check your network connection.',
-    '공유 설정을 서버에 저장하지 못했습니다. 네트워크를 확인하고 다시 시도하세요.': 'Could not save the shared setting to the server. Check your network and try again.'
+    '공유 설정을 서버에 저장하지 못했습니다. 네트워크를 확인하고 다시 시도하세요.': 'Could not save the shared setting to the server. Check your network and try again.',
+    '실시간 연결 끊김 · 다시 연결되면 최신 내용을 읽습니다': 'Live connection lost · will reload when it reconnects',
+    '서버에서 다시 읽지 못했습니다. 네트워크 연결을 확인하세요.': 'Could not reload from the server. Check your network connection.',
+    '창을 열어 둔 사이 다른 사람이 ': 'While this window was open, someone else processed ',
+    '건을 처리했습니다. 창을 닫고 목록에서 다시 선택하세요.': ' item(s). Close this window and select again from the list.',
+    '창을 열어 둔 사이 이 바우처가 삭제되었습니다. 창을 닫아 주세요.': 'This voucher was deleted while the window was open. Please close it.'
   };
 
   function t(s) {

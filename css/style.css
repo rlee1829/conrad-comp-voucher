@@ -287,6 +287,8 @@
   .boot-error{z-index:90;background:var(--bg);}
   .sync-banner{display:flex;align-items:center;gap:12px;flex:0 0 auto;margin-bottom:12px;padding:10px 14px;border:1px solid var(--stop);border-radius:9px;background:var(--stop-soft);color:var(--stop);font-size:13px;font-weight:560;}
   .sync-banner[hidden]{display:none;}
+  .live-note{font-size:12px;color:var(--warn);margin-right:10px;}
+  .live-note[hidden]{display:none;}
   .sync-banner .btn{margin-left:auto;white-space:nowrap;}
   .boot-error .boot-err-detail{margin:0 0 12px;font-size:12px;color:var(--ink-3);word-break:break-all;}
   .modal{background:var(--surface);border:1px solid var(--line-2);border-radius:13px;box-shadow:var(--shadow);width:100%;max-width:480px;max-height:88vh;overflow:auto;padding:22px;}
