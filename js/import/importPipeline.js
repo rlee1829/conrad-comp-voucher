@@ -50,7 +50,7 @@ CompApp.importPipeline = (function () {
       allRecords.forEach(function (r) { arr.unshift(r); });
 
       if (CompApp.cloudEnabled && CompApp.cloudEnabled() && allRecords.length) {
-        CompApp.dbCloud.putMany(allRecords).catch(function (e) { console.warn('cloud import sync failed', e); });
+        CompApp.dbCloud.save(allRecords);
       }
 
       return { rowsRead: rowsRead, rowsImported: rowsImported, rowsFlagged: rowsFlagged, warnings: warnings, byFamily: summarizeByFamily(allRecords) };

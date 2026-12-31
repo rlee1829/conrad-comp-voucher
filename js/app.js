@@ -41,9 +41,36 @@ window.CompApp = window.CompApp || {};
     document.getElementById('bootError').classList.add('show');
   }
 
+  // 서버 저장이 실패한 변경이 있으면 화면 위에 알림 띠를 띄우고, 그 상태로 창을 닫으려 하면 한 번 묻는다.
+  function wireSyncBanner() {
+    var t = function (s) { return CompApp.i18n ? CompApp.i18n.t(s) : s; };
+    var bar = document.getElementById('syncBanner'), msg = document.getElementById('syncMsg'), btn = document.getElementById('syncRetry');
+    var busy = false;
+    function paint(s) {
+      bar.hidden = !s.unsaved;
+      if (!s.unsaved) return;
+      msg.textContent = t('서버에 저장되지 않은 변경이 ') + s.unsaved + t('건 있습니다. 이 창을 닫거나 새로 고치면 사라집니다.');
+      btn.textContent = busy ? t('저장 중…') : t('다시 저장');
+      btn.disabled = busy;
+    }
+    CompApp.dbCloud.onStatus(paint);
+    btn.addEventListener('click', function () {
+      busy = true; paint(CompApp.dbCloud.status());
+      CompApp.dbCloud.retryUnsaved().then(function (ok) {
+        busy = false; paint(CompApp.dbCloud.status());
+        CompApp.ui.toast(ok ? t('저장되지 않았던 변경을 모두 저장했습니다.') : t('아직 저장되지 않았습니다. 네트워크 연결을 확인하세요.'));
+      });
+    });
+    window.addEventListener('beforeunload', function (e) {
+      var s = CompApp.dbCloud.status();
+      if (s.unsaved || s.inflight) { e.preventDefault(); e.returnValue = ''; }
+    });
+  }
+
   CompApp.schema.loadCatalog();
 
   if (CompApp.cloudEnabled && CompApp.cloudEnabled()) {
+    wireSyncBanner();
     CompApp.db.cache.records.length = 0;   // 예시 데이터는 클라우드 모드에서 한순간도 쓰지 않는다
     // Promise.resolve().then(...) — Supabase 라이브러리 자체가 안 불러와졌을 때 나는 동기 예외도 같이 잡는다.
     Promise.resolve().then(function () { return CompApp.metaStore.init(); })

@@ -35,7 +35,11 @@ CompApp.metaStore = (function () {
     cache[key] = value;
     if (cloudOn()) {
       client().from('meta').upsert({ key: key, data: value, updated_at: new Date().toISOString() })
-        .then(function (res) { if (res && res.error) console.warn('metaStore.set cloud save failed for', key, res.error); });
+        .then(function (res) { if (res && res.error) throw new Error(res.error.message || 'save failed'); })
+        .catch(function (e) {
+          console.warn('metaStore.set cloud save failed for', key, e);
+          if (CompApp.ui && CompApp.ui.toast) CompApp.ui.toast((CompApp.i18n ? CompApp.i18n.t('공유 설정을 서버에 저장하지 못했습니다. 네트워크를 확인하고 다시 시도하세요.') : '공유 설정을 서버에 저장하지 못했습니다.'));
+        });
     } else {
       localSet(key, value);
     }

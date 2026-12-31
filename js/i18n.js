@@ -598,7 +598,14 @@ CompApp.i18n = (function () {
     '네트워크 연결을 확인한 뒤 다시 시도하세요. 데이터를 불러오기 전에는 조회·발행·수정을 할 수 없습니다.': 'Check your network connection and try again. Nothing can be viewed, issued or edited until the data loads.',
     '다시 시도': 'Retry',
     '불러오는 중…': 'Loading…',
-    '감사 로그를 불러오지 못했습니다.': 'Could not load the audit log.'
+    '감사 로그를 불러오지 못했습니다.': 'Could not load the audit log.',
+    '서버에 저장되지 않은 변경이 ': 'Changes not saved to the server: ',
+    '건 있습니다. 이 창을 닫거나 새로 고치면 사라집니다.': '. They will be lost if you close or reload this window.',
+    '다시 저장': 'Save again',
+    '저장 중…': 'Saving…',
+    '저장되지 않았던 변경을 모두 저장했습니다.': 'All pending changes have been saved.',
+    '아직 저장되지 않았습니다. 네트워크 연결을 확인하세요.': 'Still not saved. Check your network connection.',
+    '공유 설정을 서버에 저장하지 못했습니다. 네트워크를 확인하고 다시 시도하세요.': 'Could not save the shared setting to the server. Check your network and try again.'
   };
 
   function t(s) {

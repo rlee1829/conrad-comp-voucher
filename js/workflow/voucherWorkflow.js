@@ -27,9 +27,7 @@ CompApp.workflow = (function () {
     entry.ts = entry.ts || todayStr();
     entry.actor = entry.actor || operator.actor();
     state.auditLog.unshift(entry);
-    if (CompApp.cloudEnabled && CompApp.cloudEnabled()) {
-      CompApp.dbCloud.logAudit(entry).catch(function (e) { console.warn('audit log cloud write failed', e); });
-    }
+    if (CompApp.cloudEnabled && CompApp.cloudEnabled()) CompApp.dbCloud.queueAudit(entry);
     return entry;
   }
   function logHist(r, action, detail, batchId) {
@@ -41,11 +39,14 @@ CompApp.workflow = (function () {
   }
   // Mirror a mutated record (or list of them) to Supabase in the background when cloud is enabled.
   // The in-memory array stays the source every view reads synchronously — this never blocks the UI.
+  // 여러 건은 한 요청으로 묶어 보내고, 실패하면 dbCloud가 기억해 화면 위 알림 띠로 알린다(db-cloud.js).
   function persist(list) {
     if (!(CompApp.cloudEnabled && CompApp.cloudEnabled())) return;
-    (Array.isArray(list) ? list : [list]).forEach(function (r) {
-      CompApp.dbCloud.put(r).catch(function (e) { console.warn('cloud save failed for', r.id, e); });
-    });
+    CompApp.dbCloud.save(list);
+  }
+  function persistDelete(ids) {
+    if (!(CompApp.cloudEnabled && CompApp.cloudEnabled())) return;
+    CompApp.dbCloud.del(ids);
   }
 
   // F: 1-step undo — tracks only the single most-recent mutation (not a full stack). Every mutating
@@ -71,8 +72,8 @@ CompApp.workflow = (function () {
       la.payload.ids.forEach(function (id) {
         var idx = records().findIndex(function (r) { return r.id === id; });
         if (idx !== -1) records().splice(idx, 1);
-        if (CompApp.cloudEnabled && CompApp.cloudEnabled()) CompApp.dbCloud.remove(id).catch(function (e) { console.warn('undo delete failed', e); });
       });
+      persistDelete(la.payload.ids);
       pushAuditEntry({ action: '되돌리기', detail: la.label + ' 되돌림 (발행 취소)', recordId: null, serial: la.payload.serials.join(', '), fam: la.payload.fam });
     } else if (la.kind === 'reinsert') {
       la.payload.forEach(function (snap) { records().unshift(snap); });
@@ -201,9 +202,9 @@ CompApp.workflow = (function () {
           list.forEach(function (r) {
             var idx = records().findIndex(function (x) { return x.id === r.id; });
             if (idx !== -1) records().splice(idx, 1);
-            if (CompApp.cloudEnabled && CompApp.cloudEnabled()) CompApp.dbCloud.remove(r.id).catch(function (e) { console.warn('cloud delete failed for', r.id, e); });
             pushAuditEntry({ action: '삭제', detail: '사유: ' + rn, recordId: r.id, serial: r.serial, fam: r.fam, batchId: batchId });
           });
+          persistDelete(list.map(function (r) { return r.id; }));
           state.selected = {}; CompApp.router.renderCounts(); CompApp.router.refresh();
           finishAction('reinsert', before, '삭제 (' + list.length + '건)', list.length + t('건 삭제 완료'));
         }
