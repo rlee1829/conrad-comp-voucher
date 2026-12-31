@@ -20,10 +20,11 @@ CompApp.dbCloud = (function () {
   // (예전엔 한 쪽씩 차례로 기다렸다). 정렬은 created_at + id — created_at만으로는 같은 시각에 들어간
   // 행들(일괄 등록 한 묶음)의 순서가 요청마다 달라져, 쪽 경계에서 일부는 두 번 오고 일부는 빠진다.
   // 읽는 도중 새 행이 끼어들어 쪽이 밀릴 수 있으므로 마지막에 id로 한 번 더 중복을 걸러낸다.
-  function fetchAll(table, cols) {
+  function fetchAll(table, cols, since) {
     function q(from, withCount) {
-      return client().from(table).select(cols, withCount ? { count: 'exact' } : undefined)
-        .order('created_at', { ascending: false }).order('id', { ascending: true }).range(from, from + PAGE - 1).then(chk);
+      var sel = client().from(table).select(cols, withCount ? { count: 'exact' } : undefined);
+      if (since) sel = sel.gte('updated_at', since);   // 그 시각 이후에 넣거나 고친 행만
+      return sel.order('created_at', { ascending: false }).order('id', { ascending: true }).range(from, from + PAGE - 1).then(chk);
     }
     function dedupe(rows) { var seen = {}; return rows.filter(function (r) { if (seen[r.id]) return false; seen[r.id] = true; return true; }); }
     return q(0, true).then(function (first) {
@@ -41,7 +42,76 @@ CompApp.dbCloud = (function () {
     });
   }
 
-  function getAllVouchers() { return fetchAll('vouchers', 'id,data').then(function (rows) { return rows.map(fromRow); }); }
+  // ---- 이 브라우저에 두는 사본 ---------------------------------------------------------------
+  // 예전엔 열 때마다 전체(5천여 건, 6쪽)를 새로 받았다. 이제 지난번에 받은 목록을 IndexedDB에 두고,
+  // 다음에 열 때는 그 뒤로 바뀐 행만 받는다. 사본은 "서버에서 받은 그대로"만 담는다(내 화면에서 한
+  // 변경은 서버에 저장된 뒤 다음 번 변경분으로 들어온다). 사본을 못 읽거나 못 쓰면 예전처럼 전체를 받는다.
+  var CACHE_VER = 1, OVERLAP_MS = 60 * 1000, FULL_CHECK_MS = 24 * 3600 * 1000;
+  function cacheKey() { return 'vouchers|' + ((CompApp.config && CompApp.config.supabase && CompApp.config.supabase.url) || ''); }
+  function idb(mode, fn) {
+    return new Promise(function (resolve, reject) {
+      var open;
+      try { open = indexedDB.open('compVoucherCache', 1); } catch (e) { reject(e); return; }
+      open.onupgradeneeded = function () { open.result.createObjectStore('kv'); };
+      open.onerror = function () { reject(open.error); };
+      open.onsuccess = function () {
+        var db = open.result, tx, req;
+        try { tx = db.transaction('kv', mode); req = fn(tx.objectStore('kv')); } catch (e) { db.close(); reject(e); return; }
+        tx.oncomplete = function () { db.close(); resolve(req && req.result); };
+        tx.onerror = tx.onabort = function () { db.close(); reject(tx.error); };
+      };
+    });
+  }
+  function cacheRead() {
+    return idb('readonly', function (s) { return s.get(cacheKey()); }).then(function (c) {
+      if (!c || c.v !== CACHE_VER || !c.mark || typeof c.json !== 'string') return null;
+      return { mark: c.mark, fullAt: c.fullAt || 0, records: JSON.parse(c.json) };
+    }).catch(function (e) { console.warn('local copy unreadable', e); return null; });
+  }
+  function cacheWrite(records, mark, fullAt) {
+    if (!mark) return Promise.resolve();
+    var val = { v: CACHE_VER, mark: mark, fullAt: fullAt, json: JSON.stringify(records) };   // 지금 값 그대로(이후 화면에서 바뀌어도 무관)
+    return idb('readwrite', function (s) { return s.put(val, cacheKey()); }).catch(function (e) { console.warn('local copy not saved', e); });
+  }
+  function maxMark(rows, base) { var m = base || ''; rows.forEach(function (r) { if (r.updated_at && r.updated_at > m) m = r.updated_at; }); return m; }
+
+  var lastLoad = { source: 'full', changed: 0, fullAt: 0 };
+  function loadInfo() { return lastLoad; }
+  // 전체를 받는다. [새로고침]·재연결 때의 resync와, 사본이 없거나 맞지 않을 때 쓴다.
+  function getAllVouchers() {
+    return fetchAll('vouchers', 'id,data,updated_at').then(function (rows) {
+      var records = rows.map(fromRow), now = Date.now();
+      lastLoad = { source: 'full', changed: records.length, fullAt: now };
+      cacheWrite(records, maxMark(rows), now);
+      return records;
+    });
+  }
+  // 열 때 쓰는 읽기: 사본 + 그 뒤 변경분. 변경분에는 새로 넣은 행과 고친 행이 모두 들어오지만 지워진
+  // 행은 알 수 없으므로, 합친 건수를 서버의 총 건수와 맞춰 본다 — 다르면(누가 지웠으면) 전체를 다시 받는다.
+  function loadVouchers() {
+    return cacheRead().then(function (c) {
+      if (!c) return getAllVouchers();
+      var since = new Date(new Date(c.mark).getTime() - OVERLAP_MS).toISOString();
+      return Promise.all([
+        fetchAll('vouchers', 'id,data,updated_at', since),
+        client().from('vouchers').select('id', { count: 'exact', head: true }).then(chk)
+      ]).then(function (res) {
+        var rows = res[0], total = res[1].count, at = {};
+        var records = c.records;
+        records.forEach(function (r, i) { at[r.id] = i; });
+        var fresh = [];
+        rows.forEach(function (row) { var rec = fromRow(row); if (at[rec.id] === undefined) fresh.push(rec); else records[at[rec.id]] = rec; });
+        records = fresh.concat(records);
+        if (typeof total !== 'number' || total !== records.length) return getAllVouchers();
+        lastLoad = { source: 'cache', changed: rows.length, fullAt: c.fullAt };
+        var mark = maxMark(rows, c.mark);
+        if (mark !== c.mark || fresh.length) cacheWrite(records, mark, c.fullAt);
+        return records;
+      });
+    });
+  }
+  // 사본으로 연 지 하루가 넘었으면 화면을 띄운 뒤 뒤에서 전체를 한 번 받아 맞춘다(app.js가 부른다).
+  function needsFullCheck() { return lastLoad.source === 'cache' && Date.now() - lastLoad.fullAt > FULL_CHECK_MS; }
 
   function put(record) {
     return client().from('vouchers').upsert(toRow(record)).then(chk).then(function () { return record; });
@@ -202,7 +272,7 @@ CompApp.dbCloud = (function () {
   }
 
   return {
-    getAllVouchers: getAllVouchers, put: put, putMany: putMany, remove: remove, subscribe: subscribe,
+    getAllVouchers: getAllVouchers, loadVouchers: loadVouchers, loadInfo: loadInfo, needsFullCheck: needsFullCheck, put: put, putMany: putMany, remove: remove, subscribe: subscribe,
     logAudit: logAudit, getAuditLog: getAuditLog, logImportBatch: logImportBatch,
     save: save, del: del, queueAudit: queueAudit, retryUnsaved: retryUnsaved, status: status, onStatus: onStatus, resync: resync
   };

@@ -99,15 +99,17 @@ window.CompApp = window.CompApp || {};
     wireSyncBanner();
     CompApp.db.cache.records.length = 0;   // 예시 데이터는 클라우드 모드에서 한순간도 쓰지 않는다
     // Promise.resolve().then(...) — Supabase 라이브러리 자체가 안 불러와졌을 때 나는 동기 예외도 같이 잡는다.
-    Promise.resolve().then(function () { return CompApp.metaStore.init(); })
-      .then(function () { return CompApp.dbCloud.getAllVouchers(); })
-      .then(function (rows) {
+    // 공유 설정과 바우처는 서로 기다리지 않고 동시에 읽는다.
+    Promise.resolve().then(function () { return Promise.all([CompApp.metaStore.init(), CompApp.dbCloud.loadVouchers()]); })
+      .then(function (res) {
+        var rows = res[1];
         var arr = CompApp.db.cache.records;
         arr.length = 0;
         Array.prototype.push.apply(arr, rows);
         // 감사 로그는 여기서 읽지 않는다 — 그 화면을 처음 열 때 viewAuditLog가 읽는다.
         CompApp.workflow.autoExpireStale();
         boot();
+        if (CompApp.dbCloud.needsFullCheck()) CompApp.resync().catch(function (e) { console.warn('background full check failed', e); });
       })
       .catch(showBootError);
   } else {
