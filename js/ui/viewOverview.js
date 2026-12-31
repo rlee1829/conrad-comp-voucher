@@ -13,7 +13,7 @@ CompApp.viewOverview = (function () {
   function records() { return CompApp.db.cache.records; }
   function famMatch(r) { return CompApp.router.famMatch(r); }
 
-  function ovDefault() { var now = new Date(); var mm = ('0' + (now.getMonth() + 1)).slice(-2); return { start: now.getFullYear() + '-' + mm + '-01', end: todayStr() }; }
+  function ovDefault() { var today = todayStr(); return { start: today.slice(0, 8) + '01', end: today }; }  // 둘 다 같은 기준(KST)에서
   function render() {
     if (!state.ovState.start) { var def = ovDefault(); state.ovState = def; setDate('ov-start', def.start); setDate('ov-end', def.end); }
     var rs = records().filter(function (r) { return famMatch(r) && r.issued >= state.ovState.start && r.issued <= state.ovState.end; });

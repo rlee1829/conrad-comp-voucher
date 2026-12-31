@@ -151,7 +151,9 @@ CompApp.schema = (function () {
   }
   function money(n) { return n ? ('₩' + Number(n).toLocaleString()) : '—'; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function todayStr() { return new Date().toISOString().slice(0, 10); }
+  // 오늘 날짜는 항상 한국 시간(KST, UTC+9) 기준. toISOString()은 UTC라서 그대로 쓰면 오전 9시 전에는
+  // 어제 날짜가 나온다 — 발행일 기본값·이력 날짜·자동 만료 판정이 모두 하루 어긋났었다.
+  function todayStr() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
   function normDate(s) {
     if (!s) return '';
     s = String(s).trim();
@@ -162,7 +164,15 @@ CompApp.schema = (function () {
     return s;
   }
   function validDate(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(new Date(s + 'T00:00:00').getTime()); }
-  function addMonths(ds, m) { var d = new Date(ds + 'T00:00:00'); if (isNaN(d)) return ''; var day = d.getDate(); d.setMonth(d.getMonth() + m); if (d.getDate() < day) d.setDate(0); return d.toISOString().slice(0, 10); }
+  // m개월 뒤 같은 날짜(그 달에 없는 날이면 말일). 문자열과 UTC 산술만 쓴다 — 예전엔 로컬 자정을
+  // toISOString()으로 바꾸면서 한국 시간대에서 하루 앞 날짜가 나왔다.
+  function addMonths(ds, m) {
+    var p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ds || ''); if (!p) return '';
+    var y = parseInt(p[1], 10), mo = parseInt(p[2], 10) - 1 + m, day = parseInt(p[3], 10);
+    var last = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+    var d = new Date(Date.UTC(y, mo, Math.min(day, last)));
+    return isNaN(d) ? '' : d.toISOString().slice(0, 10);
+  }
   // 발행 화면의 기본 만료일: 발행일에서 m개월 뒤 그 달의 말일. (예: 2026-07-28 + 12개월 → 2027-07-31)
   // 문자열과 UTC 산술만 쓴다 — PC 시간대에 따라 하루씩 밀리지 않도록.
   function monthEndAfter(ds, m) {
