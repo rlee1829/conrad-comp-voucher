@@ -4,7 +4,8 @@
        creates duplicates, unlike 엑셀 가져오기 — see the 2026-08-25 incident notes).
      - vouchers_YYYY-MM-DD.xlsx  — the same data in the ORIGINAL ledger layout (EO_FB / EO_RM /
        HR sheets), so the ledger survives in a human-openable form even if the app itself
-       becomes unusable. This mirrors js/export/exportWorkbook.js exportOriginalFormat().
+       becomes unusable. The leading columns mirror js/export/exportWorkbook.js
+       exportOriginalFormat(); app-only values follow them, plus 다음 증서번호 / 변경 이력 sheets.
        ⚠️ Do NOT re-import this xlsx — 엑셀 가져오기 assigns fresh ids and would duplicate
        everything. It is a read-only fallback copy only.
 
@@ -35,7 +36,9 @@ const BUILTIN_CATALOG = {
     { id: 'rm_deluxe_1n', name: 'Deluxe Room 1박 (조식 포함)' }, { id: 'rm_deluxe_2n', name: 'Deluxe Room 2박 (조식 포함)' },
     { id: 'rm_exec_1n', name: 'Executive Corner Suite 1박 (조식 포함)' }, { id: 'rm_king_1n', name: 'King Deluxe Corner Suite 1박 (조식 포함)' },
     { id: 'rm_val_10', name: 'Room & F&B 금액권 ₩10,000' }, { id: 'rm_val_50', name: 'Room & F&B 금액권 ₩50,000' },
-    { id: 'rm_val_100', name: 'Room & F&B 금액권 ₩100,000' }
+    { id: 'rm_val_100', name: 'Room & F&B 금액권 ₩100,000' },
+    { id: 'rm_premium_river_1n', name: 'Premium River View 1박 (조식 포함)' }, { id: 'rm_exec_river_1n', name: 'Executive River View 1박 (라운지 포함)' },
+    { id: 'rm_premium_corner_1n', name: 'Premium Corner Suite 1박 (라운지 포함)' }, { id: 'rm_conrad_suite_1n', name: 'Conrad Suite 1박 (라운지 포함)' }
   ],
   HR: [
     { id: 'hr_fb100', name: 'F&B 금액권 ₩100,000', prefix: 'HRF' }, { id: 'hr_cake', name: '홀케이크 (₩68,000) · 10G', prefix: 'HRC' },
@@ -100,31 +103,73 @@ async function fetchCatalog() {
   return BUILTIN_CATALOG;
 }
 
-// ---- xlsx (원본 형식) — js/export/exportWorkbook.js의 exportOriginalFormat()와 동일한 열 구성 ----
+// ---- xlsx (원본 형식 + 앱에만 있는 값) ----
+// 앞쪽 열은 원래 대장 양식 그대로다(js/export/exportWorkbook.js의 exportOriginalFormat()와 같은 순서).
+// 그 뒤에 앱에서만 관리하던 값(금액·픽업 단계·취소 사유 등)을 덧붙이고, 변경 이력과 다음 증서번호를
+// 별도 시트로 둔다 — 앱 없이 이 파일만으로 대장 업무를 이어갈 수 있게 하려는 것.
 function bySerial(a, b) { const x = a.serial || '', y = b.serial || ''; return x < y ? -1 : x > y ? 1 : 0; }
-function buildWorkbook(records, byId) {
+const EXTRA_HEAD = ['금액', '요청자 이메일', '취소·반려 사유', '인쇄일', '픽업 알림일', '수령일', '수령자'];
+function extraCols(r) {
+  return [r.amount || '', r.reqEmail || '', r.voidReason || r.rejectReason || '', r.printedAt || '', r.notifiedAt || '', r.pickedUpAt || '', r.pickedUpBy || ''];
+}
+// 접두어별 마지막 번호 — 엑셀에서 이어서 발행할 때 번호가 겹치지 않도록(앱의 nextSerial과 같은 규칙).
+function nextSerialRows(records) {
+  const max = {};
+  let odd = 0;
+  records.forEach(function (r) {
+    const m = /^([A-Za-z]+)0*(\d+)$/.exec(String(r.serial || '').replace(/\s/g, ''));
+    if (!m) { odd++; return; }
+    max[m[1]] = Math.max(max[m[1]] || 0, parseInt(m[2], 10));
+  });
+  const rows = Object.keys(max).sort().map(function (pre) {
+    return [pre, pre + String(max[pre]).padStart(6, '0'), pre + String(max[pre] + 1).padStart(6, '0')];
+  });
+  if (odd) rows.push(['(형식이 다른 번호)', odd + '건', '']);
+  return rows;
+}
+function buildWorkbook(records, byId, opts) {
+  opts = opts || {};
   const fb = records.filter(function (r) { return r.fam === 'FB'; }).sort(bySerial);
   const rm = records.filter(function (r) { return r.fam === 'RM'; }).sort(bySerial);
   const hr = records.filter(function (r) { return r.fam === 'HR'; }).sort(bySerial);
   const wb = XLSX.utils.book_new();
+  const cat = function (r) { return CAT_LABEL[r.cat] || r.cat || ''; };
 
-  const fbHead = ['Serial No', 'Issued Date', 'Valid Date', 'Black-out Date', 'Status', 'Used Date', 'Contents benefit', 'Requested By', 'Remark', 'Remark1', 'Remark2', 'E-approval Doc. No.', '사유 카테고리'];
+  const fbHead = ['Serial No', 'Issued Date', 'Valid Date', 'Black-out Date', 'Status', 'Used Date', 'Contents benefit', 'Requested By', 'Remark', 'Remark1', 'Remark2', 'E-approval Doc. No.', '사유 카테고리', '세부 목적'].concat(EXTRA_HEAD);
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([fbHead].concat(fb.map(function (r) {
-    return [r.serial, r.issued, r.valid, blackoutSummary(r), r.status, r.usedDate || '', recordProductLabel(r, byId), r.req || '', r.remark || '', '', '', r.mate || '', CAT_LABEL[r.cat] || r.cat];
+    return [r.serial, r.issued, r.valid, blackoutSummary(r), r.status, r.usedDate || '', recordProductLabel(r, byId), r.req || '', r.remark || '', '', '', r.mate || '', cat(r), r.purpose || ''].concat(extraCols(r));
   }))), 'EO_FB');
 
-  const rmHead = ['Serial number', 'Issued Date', 'Expire date', 'Black-out Date', 'Status', 'Used Date', 'Service included', 'Requested By', 'Purpose', 'Remark1', 'Remark2', 'E-approval Doc. No.', 'NOTES', 'Note2', '사유 카테고리'];
+  const rmHead = ['Serial number', 'Issued Date', 'Expire date', 'Black-out Date', 'Status', 'Used Date', 'Service included', 'Requested By', 'Purpose', 'Remark1', 'Remark2', 'E-approval Doc. No.', 'NOTES', 'Note2', '사유 카테고리'].concat(EXTRA_HEAD);
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([rmHead].concat(rm.map(function (r) {
-    return [r.serial, r.issued, r.valid, blackoutSummary(r), r.status, r.usedDate || '', recordProductLabel(r, byId), r.req || '', r.purpose || '', r.remark || '', '', r.mate || '', '', '', CAT_LABEL[r.cat] || r.cat];
+    return [r.serial, r.issued, r.valid, blackoutSummary(r), r.status, r.usedDate || '', recordProductLabel(r, byId), r.req || '', r.purpose || '', r.remark || '', '', r.mate || '', '', '', cat(r)].concat(extraCols(r));
   }))), 'EO_RM');
 
-  const hrHead = ['Serial No', 'Issued Date', 'Valid Date', 'Status', 'Used Date', 'Contents benefit', 'Voucher Type', 'Emp No', 'Name', 'Dept', 'Remark'];
+  const hrHead = ['Serial No', 'Issued Date', 'Valid Date', 'Status', 'Used Date', 'Contents benefit', 'Voucher Type', 'Emp No', 'Name', 'Dept', 'Remark', '요청자', 'E-approval Doc. No.', '사유 카테고리'].concat(EXTRA_HEAD);
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([hrHead].concat(hr.map(function (r) {
-    return [r.serial, r.issued, r.valid, r.status, r.usedDate || '', recordProductLabel(r, byId), r.purpose || '', '', '', '', r.remark || ''];
+    return [r.serial, r.issued, r.valid, r.status, r.usedDate || '', recordProductLabel(r, byId), r.purpose || '', '', '', '', r.remark || '', r.req || '', r.mate || '', cat(r)].concat(extraCols(r));
   }))), 'HR');
 
-  return { wb: wb, counts: { FB: fb.length, RM: rm.length, HR: hr.length } };
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['접두어', '마지막 번호', '다음 번호']].concat(nextSerialRows(records))), '다음 증서번호');
+
+  const hist = [];
+  fb.concat(rm, hr).forEach(function (r) {
+    (r.history || []).forEach(function (h) { hist.push([r.serial || '', r.fam || '', h.ts || '', h.action || '', h.detail || '', h.actor || '']); });
+  });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['증서번호', '타입', '날짜', '작업', '내용', '담당자']].concat(hist)), '변경 이력');
+
+  // 감사 로그는 넘겨받았을 때만(회사 폴더용 로컬 백업). 공개 저장소에 올라가는 일일 백업에는 넣지 않는다.
+  if (opts.audit) {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['날짜', '담당자', '작업', '증서번호', '내용']].concat(opts.audit.map(function (e) {
+      return [e.ts || '', e.actor || '', e.action || '', e.serial || '', e.detail || ''];
+    }))), '감사 로그');
+  }
+
+  return { wb: wb, counts: { FB: fb.length, RM: rm.length, HR: hr.length, history: hist.length } };
 }
+// 코드에 있는 기본 종류 위에 공유 카탈로그를 덮는다 — 카탈로그에서 지워진 종류도 이름이 풀리도록.
+function prodLookup(catalog) { return Object.assign(makeProdLookup(BUILTIN_CATALOG), makeProdLookup(catalog || {})); }
+function writeWorkbook(wb, file) { fs.writeFileSync(file, XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })); }
 
 // ---- prune ----
 function pruneOld(dir, ext) {
@@ -137,10 +182,10 @@ function pruneOld(dir, ext) {
   }
 }
 
-(async function main() {
+async function main() {
   const records = await fetchAll();
   const catalog = await fetchCatalog();
-  const byId = makeProdLookup(catalog);
+  const byId = prodLookup(catalog);
 
   const dir = path.join(__dirname, '..', 'backups');
   fs.mkdirSync(dir, { recursive: true });
@@ -152,9 +197,13 @@ function pruneOld(dir, ext) {
 
   const built = buildWorkbook(records, byId);
   const xlsxPath = path.join(dir, 'vouchers_' + today + '.xlsx');
-  fs.writeFileSync(xlsxPath, XLSX.write(built.wb, { type: 'buffer', bookType: 'xlsx' }));
+  writeWorkbook(built.wb, xlsxPath);
   console.log('wrote', xlsxPath, JSON.stringify(built.counts));
 
   pruneOld(dir, 'json');
   pruneOld(dir, 'xlsx');
-})().catch(function (e) { console.error('BACKUP FAILED', e); process.exit(1); });
+}
+
+// scripts/local-backup.js(회사 폴더용)가 같은 엑셀 양식을 쓰도록 내보낸다. 직접 실행할 때만 main().
+module.exports = { buildWorkbook: buildWorkbook, prodLookup: prodLookup, writeWorkbook: writeWorkbook };
+if (require.main === module) main().catch(function (e) { console.error('BACKUP FAILED', e); process.exit(1); });
