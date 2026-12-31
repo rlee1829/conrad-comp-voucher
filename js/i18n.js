@@ -591,7 +591,12 @@ CompApp.i18n = (function () {
     '건 선택': ' selected',
     '인쇄대기+픽업대기': 'Awaiting Print+Pickup',
     '이전': 'Prev',
-    '다음': 'Next'
+    '다음': 'Next',
+
+    // ---- load / save status ----
+    '서버에서 데이터를 불러오지 못했습니다': 'Could not load data from the server',
+    '네트워크 연결을 확인한 뒤 다시 시도하세요. 데이터를 불러오기 전에는 조회·발행·수정을 할 수 없습니다.': 'Check your network connection and try again. Nothing can be viewed, issued or edited until the data loads.',
+    '다시 시도': 'Retry'
   };
 
   function t(s) {

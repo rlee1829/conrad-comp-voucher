@@ -45,10 +45,12 @@ CompApp.metaStore = (function () {
   // local mode — local reads populate the cache lazily per-key via get() instead.
   function init() {
     if (!cloudOn()) return Promise.resolve();
+    // 실패하면 그대로 던진다 — 예전엔 경고만 남기고 넘어갔는데, 그러면 관리자 명단이 빈 것으로 읽혀
+    // 누구나 관리자 모드가 된다(명단이 비면 전원 허용하는 초기 설정 규칙 때문). 부팅 쪽에서 오류 화면을 띄운다.
     return client().from('meta').select('key,data').then(function (res) {
-      if (res && res.error) { console.warn('metaStore.init load failed', res.error); return; }
+      if (res && res.error) throw new Error(res.error.message || 'meta load failed');
       (res.data || []).forEach(function (row) { cache[row.key] = row.data; });
-    }).catch(function (e) { console.warn('metaStore.init failed', e); });
+    });
   }
 
   // Realtime: when another operator changes shared config (approver list, catalog, etc.), mirror
