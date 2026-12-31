@@ -9,7 +9,10 @@
        ⚠️ Do NOT re-import this xlsx — 엑셀 가져오기 assigns fresh ids and would duplicate
        everything. It is a read-only fallback copy only.
 
-   Run by .github/workflows/daily-backup.yml (GitHub Actions cron), not by the app itself. */
+   2026-12-31: the GitHub Actions daily run was removed — this repo is public, so the backups were
+   downloadable by anyone. The daily backup is now scripts/local-backup.js (company OneDrive), which
+   reuses buildWorkbook() from this file. Running this file directly still writes to backups/, which
+   is git-ignored. */
 const fs = require('fs');
 const path = require('path');
 const XLSX = require(path.join(__dirname, '..', 'js', 'lib', 'xlsx.full.min.js'));
