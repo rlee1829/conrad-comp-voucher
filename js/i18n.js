@@ -140,7 +140,7 @@ CompApp.i18n = (function () {
     '연번 여러장 발행': 'Issue a numbered batch',
     '시작 증서번호': 'Starting serial no.',
     '발행일 / 만료일': 'Issue Date / Expiry Date',
-    '만료일 기본값 = 발행일 +1년 (수정 가능)': 'Default expiry = issue date +1yr (editable)',
+    '만료일 기본값 = 기본 유효기간 뒤 그 달 말일 (수정 가능)': 'Default expiry = month-end after the default validity (editable)',
     '요청 부서 / 요청자': 'Requesting Dept / Requester',
     '접속 담당자가 자동 입력됩니다': 'Auto-filled with the current operator',
     '기본값 = 현재 담당자': 'Default = current operator',
