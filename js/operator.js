@@ -24,7 +24,40 @@ CompApp.operator = (function () {
     var o = getOp(); if (!o || !o.name) return false;
     return String(req == null ? '' : req).toLowerCase().indexOf(String(o.name).trim().toLowerCase()) >= 0;
   }
+  // "내 요청만" 필터의 기준: 요청자 칸에 내 이름이 있거나, 그 건을 처음 등록한 사람이 나인 경우.
+  function isMine(r) {
+    if (!r) return false;
+    if (isSelfRequest(r.req)) return true;
+    var me = opLabel(), h = r.history && r.history[0];
+    return !!(me && h && h.actor === me);
+  }
+  // 명단의 이름과 비슷하지만 똑같지는 않은 경우(띄어쓰기·한 글자 차이)를 찾아 준다 — 그대로 두면
+  // 아무 안내 없이 요청자 모드가 되어, 승인자가 왜 승인 버튼이 안 보이는지 알 수 없었다.
+  function squash(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
+  function editDist1(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    var i = 0, j = 0, d = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++d > 1) return false;
+      if (a.length > b.length) i++; else if (a.length < b.length) j++; else { i++; j++; }
+    }
+    return d + (a.length - i) + (b.length - j) <= 1;
+  }
+  function nearListedName(name) {
+    var n = squash(name); if (n.length < 2) return '';
+    var exact = String(name).trim().toLowerCase();
+    var all = getApprovers().concat(getAdmins()), hit = '';
+    all.forEach(function (x) {
+      if (hit || String(x).trim().toLowerCase() === exact) return;
+      var y = squash(x);
+      if (y === n || (n.length >= 3 && y.length >= 3 && editDist1(n, y))) hit = x;
+    });
+    return hit;
+  }
+  var nameWarned = '';
   function openOpModal() {
+    nameWarned = '';
     fillDeptSelect(); var o = getOp();
     if (o) { $('op-name').value = o.name || ''; $('op-dept').value = getDepts().indexOf(o.dept) >= 0 ? o.dept : getDepts()[0]; $('op-mail').value = o.email || ''; }
     $('op-custom-wrap').style.display = 'none'; $('op-err').textContent = ''; $('opBackdrop').classList.add('show'); $('op-name').focus();
@@ -40,6 +73,14 @@ CompApp.operator = (function () {
     if (!name) { $('op-err').textContent = t('이름을 입력하세요.'); return; }
     if (!dept) { $('op-err').textContent = t('부서를 선택하거나 입력하세요.'); return; }
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $('op-err').textContent = t('이메일 형식이 올바르지 않습니다.'); return; }
+    if (!isApproverName(name) && !isAdminName(name)) {
+      var near = nearListedName(name);
+      if (near && nameWarned !== name) {
+        nameWarned = name;
+        $('op-err').textContent = t('명단에는 "') + near + t('"(으)로 등록되어 있습니다. 승인자·관리자라면 이름을 명단과 똑같이 고쳐 주세요. 이대로 요청자로 등록하려면 [저장]을 한 번 더 누르세요.');
+        return;
+      }
+    }
     localStorage.setItem(OP_KEY, JSON.stringify({ name: name, dept: dept, email: email }));
     $('opBackdrop').classList.remove('show'); renderOpCard();
     if ($('f-req') && !$('f-req').value.trim()) $('f-req').value = opLabel();
@@ -159,7 +200,7 @@ CompApp.operator = (function () {
   }
 
   return {
-    getOp: getOp, opLabel: opLabel, actor: actor, opEmail: opEmail, isSelfRequest: isSelfRequest, getDepts: getDepts, openOpModal: openOpModal, renderOpCard: renderOpCard,
+    getOp: getOp, opLabel: opLabel, actor: actor, opEmail: opEmail, isSelfRequest: isSelfRequest, isMine: isMine, getDepts: getDepts, openOpModal: openOpModal, renderOpCard: renderOpCard,
     getRole: function () { return role; }, applyRole: applyRole, computeAutoRole: computeAutoRole,
     refreshRole: refreshRole, canApprove: canApprove, canAdmin: canAdmin,
     getApprovers: getApprovers, isApproverName: isApproverName,

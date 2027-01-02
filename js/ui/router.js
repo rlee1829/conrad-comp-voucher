@@ -7,6 +7,7 @@ CompApp.state = {
   fam: 'ALL', issueFam: 'FB', view: 'list', selectedCat: '',
   sortKey: 'serial', sortDir: 'desc', page: 1, perPage: 20,
   filterProductVal: '', selected: {}, ovState: { start: '', end: '' },
+  filterMine: false, // 내 요청만 보기(요청자 칸에 내 이름이 있거나 내가 등록한 건)
   filterPickup: '', // '' | TOPRINT | TOPICKUP | PICKED — 픽업 흐름 필터(상태 필터와 별개 축)
   listOpts: null,   // 지금 목록 화면이 어느 대기함으로 열린 것인지(goListFiltered 인자). 평범한 목록이면 null
 
@@ -97,10 +98,11 @@ CompApp.router = (function () {
   }
 
   // drill-through from overview: set filters then open list
-  function resetFilterInputs() { $('filterStatus').value = ''; $('filterCat').value = ''; state.filterProductVal = ''; $('filterText').value = ''; $('filterDateField').value = 'issued'; $('fDateFrom').value = ''; $('fDateTo').value = ''; state.filterPickup = ''; $('filterPickup').value = ''; }
+  function resetFilterInputs() { $('filterStatus').value = ''; $('filterCat').value = ''; state.filterProductVal = ''; $('filterText').value = ''; $('filterDateField').value = 'issued'; $('fDateFrom').value = ''; $('fDateTo').value = ''; state.filterPickup = ''; $('filterPickup').value = ''; state.filterMine = false; }
   function goListFiltered(opts) {
     if (opts.fam) setScope(opts.fam);
     resetFilterInputs();
+    state.filterMine = !!opts.mine;
     state.filterPickup = opts.pickup || '';
     $('filterPickup').value = state.filterPickup;
     $('filterStatus').value = opts.status || '';
@@ -120,14 +122,17 @@ CompApp.router = (function () {
       n.addEventListener('click', function () {
         // 세 메뉴가 같은 목록 화면을 쓰되 각자의 필터를 갖는다 — 대기함에 걸린 필터가 목록으로
         // 따라오지 않도록, 어느 쪽으로 이동하든 진입 시점에 필터를 자기 것으로 다시 세팅한다.
-        if (n.dataset.view === 'approvals') { goListFiltered({ status: 'PENDING', nav: 'approvals', silent: true, title: '승인 대기함', desc: 'Mate 승인번호 확인 후 승인 · 번호가 없으면 대기 유지' }); return; }
+        // 요청자에게는 대기함·반려함이 "내 요청만"으로 먼저 열린다 — 전 직원의 대기 건 사이에서 내 건을
+        // 찾지 않아도 되게. [내 요청만] 버튼을 끄면 전체가 보인다. 승인자·관리자는 전체가 기본.
+        var mine = !!(CompApp.operator.getOp() && !CompApp.operator.canApprove());
+        if (n.dataset.view === 'approvals') { goListFiltered({ mine: mine, status: 'PENDING', nav: 'approvals', silent: true, title: '승인 대기함', desc: 'Mate 승인번호 확인 후 승인 · 번호가 없으면 대기 유지' }); return; }
         // 픽업 대기함 = 인쇄대기 + 픽업대기(아직 요청자 손에 안 넘어간 건). title/desc는 goListFiltered
         // 안에서 t()로 번역되므로, 여기 리터럴은 원문 그대로 두고 그 자체를 사전 키로 쓴다.
         if (n.dataset.view === 'pickup') { goListFiltered({ pickup: 'OPEN', nav: 'pickup', silent: true, title: '픽업 대기함', desc: '인쇄완료 표시 → 요청자 알림 → 픽업완료' }); return; }
         // 반려함 — 반려된 요청은 평소 목록/미니칩에서 빠져 있어(viewList.filtered 참고) 이 메뉴가
         // 유일한 접근로다. 실물 바우처(증서번호 찍힌 용지)가 승인자 손에 그대로 남아있는 경우,
         // [수정]에서 증서번호를 정리(비우기/변경)한 뒤 재발행하면 그 번호를 다시 쓸 수 있다.
-        if (n.dataset.view === 'rejected') { goListFiltered({ status: 'REJECTED', nav: 'rejected', silent: true, title: '반려함', desc: '실물 바우처가 남아있다면 [수정]에서 증서번호를 정리한 뒤 재발행하세요' }); return; }
+        if (n.dataset.view === 'rejected') { goListFiltered({ mine: mine, status: 'REJECTED', nav: 'rejected', silent: true, title: '반려함', desc: '실물 바우처가 남아있다면 [수정]에서 증서번호를 정리한 뒤 재발행하세요' }); return; }
         if (n.dataset.view === 'list') { resetFilterInputs(); state.page = 1; go('list'); return; }
         go(n.dataset.view);
       });

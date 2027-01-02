@@ -611,7 +611,14 @@ CompApp.i18n = (function () {
     '서버에서 다시 읽지 못했습니다. 네트워크 연결을 확인하세요.': 'Could not reload from the server. Check your network connection.',
     '창을 열어 둔 사이 다른 사람이 ': 'While this window was open, someone else processed ',
     '건을 처리했습니다. 창을 닫고 목록에서 다시 선택하세요.': ' item(s). Close this window and select again from the list.',
-    '창을 열어 둔 사이 이 바우처가 삭제되었습니다. 창을 닫아 주세요.': 'This voucher was deleted while the window was open. Please close it.'
+    '창을 열어 둔 사이 이 바우처가 삭제되었습니다. 창을 닫아 주세요.': 'This voucher was deleted while the window was open. Please close it.',
+    // ---- 사용성 개선 (v41) ----
+    '내 요청만': 'My requests',
+    '요청자 칸에 내 이름이 있거나 내가 등록한 건만 봅니다': 'Show only items with my name as requester or that I registered',
+    '증서번호·목적·요청자·Mate·비고': 'Serial · purpose · requester · Mate · remark',
+    '비워 두면 픽업 알림을 보낼 때마다 주소를 따로 넣어야 합니다.': 'If left blank, the address must be typed each time a pickup notice is sent.',
+    '명단에는 "': 'The list has this name as "',
+    '"(으)로 등록되어 있습니다. 승인자·관리자라면 이름을 명단과 똑같이 고쳐 주세요. 이대로 요청자로 등록하려면 [저장]을 한 번 더 누르세요.': '". If you are an approver or admin, type the name exactly as listed. To register as a requester anyway, press [Save] again.'
   };
 
   function t(s) {

@@ -27,6 +27,7 @@ CompApp.viewList = (function () {
     if (state.filterProductVal) { var p = prodById(state.filterProductVal); out.push(t('종류: ') + ((p && t(p.name)) || state.filterProductVal)); }
     if (state.filterPickup) out.push(t('픽업: ') + (state.filterPickup === 'OPEN' ? t('인쇄대기+픽업대기') : schema.pickupLabel(state.filterPickup)));
     if (dF || dT) out.push(dLabel + ': ' + (dF || '…') + ' ~ ' + (dT || '…'));
+    if (state.filterMine) out.push(t('내 요청만'));
     if (ft) out.push(t('검색: ') + ft);
     return out;
   }
@@ -40,6 +41,7 @@ CompApp.viewList = (function () {
       if (!famMatch(r)) return false;
       if (fc && r.cat !== fc) return false;
       if (state.filterProductVal && r.product !== state.filterProductVal) return false;
+      if (state.filterMine && !CompApp.operator.isMine(r)) return false;
       if (state.filterPickup) {
         var pk = schema.pickupState(r);
         if (state.filterPickup === 'OPEN' ? (pk !== 'TOPRINT' && pk !== 'TOPICKUP') : pk !== state.filterPickup) return false;
@@ -56,7 +58,8 @@ CompApp.viewList = (function () {
         if (fs) { if (r.status !== fs) return false; }
         else if (r.status === 'PENDING' || r.status === 'REJECTED') return false;
       }
-      if (ft && (r.serial + ' ' + r.purpose + ' ' + r.req + ' ' + schema.recordProductLabel(r)).toLowerCase().indexOf(ft) < 0) return false;
+      // 검색은 화면에 보이는 글자 칸 전부를 본다 — Mate 승인번호·비고·요청자 이메일로도 찾을 수 있게.
+      if (ft && [r.serial, r.purpose, r.req, schema.recordProductLabel(r), r.mate, schema.displayRemark(r.remark), r.reqEmail].join(' ').toLowerCase().indexOf(ft) < 0) return false;
       return true;
     });
     rows.sort(function (a, b) {
@@ -146,6 +149,7 @@ CompApp.viewList = (function () {
     cf.textContent = af.length ? t('필터 해제') + ' (' + af.length + ')' : t('필터 해제');
     cf.classList.toggle('filter-on', af.length > 0);
     cf.title = af.length ? t('적용 중: ') + af.join(' · ') : '';
+    $('btnMine').setAttribute('aria-pressed', state.filterMine ? 'true' : 'false');
     renderBulkbar();
     var pg = $('pager');
     if (total <= state.perPage) { pg.innerHTML = '<span class="pinfo">' + total + t('건') + '</span>'; }
@@ -192,6 +196,12 @@ CompApp.viewList = (function () {
   $('filterDateField').addEventListener('change', function () { state.page = 1; render(); });
   ['fDateFrom', 'fDateTo'].forEach(function (id) { $(id).addEventListener('change', function () { state.page = 1; render(); }); });
   $('filterText').addEventListener('input', function () { state.page = 1; render(); });
+  $('btnMine').addEventListener('click', function () {
+    if (!CompApp.operator.getOp()) { CompApp.operator.openOpModal(); return; }
+    state.filterMine = !state.filterMine;
+    if (state.listOpts) state.listOpts.mine = state.filterMine;   // 타입 탭을 바꿔도 고른 대로 유지
+    state.page = 1; render();
+  });
   $('listTable').addEventListener('click', function (e) {
     var s = e.target.closest('th.sortable');
     if (s) { var k = s.dataset.sort; if (state.sortKey === k) state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc'; else { state.sortKey = k; state.sortDir = 'asc'; } render(); return; }

@@ -116,7 +116,8 @@
             <option value="TOPICKUP" data-i18n="픽업대기">픽업대기</option>
             <option value="PICKED" data-i18n="픽업완료">픽업완료</option>
           </select>
-          <input type="search" id="filterText" data-i18n-ph="증서번호·목적·요청자" placeholder="증서번호·목적·요청자">
+          <button class="btn btn-ghost btn-sm" id="btnMine" type="button" aria-pressed="false" data-i18n="내 요청만" data-i18n-title="요청자 칸에 내 이름이 있거나 내가 등록한 건만 봅니다" title="요청자 칸에 내 이름이 있거나 내가 등록한 건만 봅니다">내 요청만</button>
+          <input type="search" id="filterText" data-i18n-ph="증서번호·목적·요청자·Mate·비고" placeholder="증서번호·목적·요청자·Mate·비고">
           <select id="filterDateField">
             <option value="issued" data-i18n="발행일">발행일</option>
             <option value="valid" data-i18n="만료일">만료일</option>
@@ -338,7 +339,7 @@
   <div class="field"><label><span data-i18n="이름">이름</span><span class="req">*</span></label><input type="text" id="op-name" data-i18n-ph="예: 이지은" placeholder="예: 이지은"></div>
   <div class="field"><label><span data-i18n="부서">부서</span><span class="req">*</span></label><select id="op-dept"></select></div>
   <div class="field" id="op-custom-wrap" style="display:none"><label data-i18n="새 부서명">새 부서명</label><input type="text" id="op-custom" data-i18n-ph="부서명 입력" placeholder="부서명 입력"></div>
-  <div class="field"><label><span data-i18n="이메일">이메일</span> <span class="opt" data-i18n="(픽업 알림 수신용)">(픽업 알림 수신용)</span></label><input type="text" id="op-mail" data-i18n-ph="예: jieun.lee@hilton.com" placeholder="예: jieun.lee@hilton.com"></div>
+  <div class="field"><label><span data-i18n="이메일">이메일</span> <span class="opt" data-i18n="(픽업 알림 수신용)">(픽업 알림 수신용)</span></label><input type="text" id="op-mail" data-i18n-ph="예: jieun.lee@hilton.com" placeholder="예: jieun.lee@hilton.com"><div class="hintline" data-i18n="비워 두면 픽업 알림을 보낼 때마다 주소를 따로 넣어야 합니다.">비워 두면 픽업 알림을 보낼 때마다 주소를 따로 넣어야 합니다.</div></div>
   <div class="actions" style="margin-top:2px"><button class="btn btn-primary" id="op-save" type="button" data-i18n="저장">저장</button></div>
   <div class="formerr" id="op-err"></div>
 </div></div>
