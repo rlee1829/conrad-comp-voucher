@@ -22,10 +22,10 @@ CompApp.viewOverview = (function () {
     var expp = rs.filter(function (r) { return effStatus(r) === 'EXPIRED_PENDING'; }).length;
     var chips = [{ k: t('총 발행'), v: rs.length + t('건'), s: '' }, { k: t('금액권 합계'), v: money(amt), s: '' }, { k: t('ACTIVE'), v: (by.ACTIVE - expp) + t('건'), s: 'ACTIVE' }, { k: t('USED'), v: by.USED + t('건'), s: 'USED' }, { k: t('반려'), v: by.REJECTED + t('건'), s: '' }, { k: t('만료·미처리/취소'), v: (by.EXPIRED + by.VOID + expp) + t('건'), s: '' }];
     $('ov-chips').innerHTML = chips.map(function (d) { return '<div class="chip"><div class="k">' + d.k + '</div><div class="v" style="font-size:19px">' + d.v + '</div></div>'; }).join('');
-    var cats = {}; Object.keys(CAT_LABEL).forEach(function (c) { cats[c] = { n: 0, amt: 0 }; });
-    rs.forEach(function (r) { if (!cats[r.cat]) cats[r.cat] = { n: 0, amt: 0 }; cats[r.cat].n++; cats[r.cat].amt += (r.amount || 0); });
-    $('ov-cat').innerHTML = '<table class="minitable"><thead><tr><th>' + t('카테고리') + '</th><th class="num">' + t('건수') + '</th><th class="num">' + t('금액') + '</th></tr></thead><tbody>'
-      + Object.keys(CAT_LABEL).map(function (c) { return '<tr class="clickable" data-drill="cat" data-val="' + c + '"><td><span class="link-btn">' + schema.catLabel(c) + '</span></td><td class="num">' + cats[c].n + '</td><td class="num">' + money(cats[c].amt) + '</td></tr>'; }).join('') + '</tbody></table>';
+    var cats = {}; Object.keys(CAT_LABEL).forEach(function (c) { cats[c] = { n: 0 }; });
+    rs.forEach(function (r) { if (!cats[r.cat]) cats[r.cat] = { n: 0 }; cats[r.cat].n++; });
+    $('ov-cat').innerHTML = '<table class="minitable"><thead><tr><th>' + t('카테고리') + '</th><th class="num">' + t('건수') + '</th></tr></thead><tbody>'
+      + Object.keys(CAT_LABEL).map(function (c) { return '<tr class="clickable" data-drill="cat" data-val="' + c + '"><td><span class="link-btn">' + schema.catLabel(c) + '</span></td><td class="num">' + cats[c].n + '</td></tr>'; }).join('') + '</tbody></table>';
     var depts = {}; rs.forEach(function (r) { var m = /\(([^)]+)\)\s*$/.exec(r.req || ''); var d = m ? m[1].trim() : (r.req || t('미상')); depts[d] = (depts[d] || 0) + 1; });
     var arr = Object.keys(depts).map(function (d) { return { d: d, n: depts[d] }; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 4);
     $('ov-dept').innerHTML = arr.length ? '<table class="minitable"><thead><tr><th>' + t('부서/요청자') + '</th><th class="num">' + t('건수') + '</th></tr></thead><tbody>'
