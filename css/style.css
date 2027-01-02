@@ -398,9 +398,6 @@
   #view-overview .chip{padding:10px 14px;}
   #view-overview .chip .v{font-size:18px;margin-top:3px;}
   #view-overview .rep-grid{gap:14px;}
-  #view-overview .rep-grid:last-child{flex:1;min-height:0;}
-  #view-overview .rep-grid:last-child .panel{display:flex;flex-direction:column;}
-  #view-overview .rep-grid:last-child .pbody{flex:1;}
   #view-overview .phead{padding:11px 15px 9px;}
   #view-overview .pbody{padding:6px 14px 12px;}
   #view-overview .minitable th{padding:7px 10px;}
@@ -408,6 +405,32 @@
   /* 바우처 종류 이름이 원본 자유텍스트라 매우 길 수 있음 — 한 줄로, 왼쪽 2/3 폭까지만 보이고 말줄임 */
   #ov-prod table,#ov-usage table{table-layout:fixed;}
   #ov-prod th:first-child,#ov-prod td:first-child{width:66%;}
+  #ov-usage th:first-child,#ov-usage td:first-child{width:46%;}
+  /* 월별 추이 — 두 계열 색은 상태 색과 따로 둔다(색각 이상 구분 검사 통과한 조합). */
+  :root{--viz-1:#257de0;--viz-2:#f47230;}
+  @media (prefers-color-scheme:dark){:root{--viz-1:#338ced;--viz-2:#e76624;}}
+  :root[data-theme="dark"]{--viz-1:#338ced;--viz-2:#e76624;}
+  :root[data-theme="light"]{--viz-1:#257de0;--viz-2:#f47230;}
+  #view-overview .phead{display:flex;align-items:center;gap:12px;}
+  .tr-legend{margin-left:auto;display:flex;gap:14px;align-items:center;font-size:12px;color:var(--ink-2);}
+  .tr-legend .tr-note{color:var(--ink-3);}
+  .tr-key{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px;}
+  .tr-key.s1{background:var(--viz-1);} .tr-key.s2{background:var(--viz-2);}
+  .tr-wrap{position:relative;}
+  .tr-wrap svg{display:block;width:100%;height:auto;max-height:260px;}
+  .tr-grid{stroke:var(--line);stroke-width:1;}
+  .tr-ax{font-size:12px;fill:var(--ink-3);font-variant-numeric:tabular-nums;}
+  .tr-end{font-size:12.5px;fill:var(--ink-2);font-weight:600;}
+  .tr-line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;}
+  .tr-line.s1{stroke:var(--viz-1);} .tr-line.s2{stroke:var(--viz-2);}
+  .tr-dot{stroke:var(--surface);stroke-width:2;}
+  .tr-dot.s1{fill:var(--viz-1);} .tr-dot.s2{fill:var(--viz-2);}
+  .tr-cross{stroke:var(--line-2);stroke-width:1;}
+  .tr-tip{position:absolute;top:6px;background:var(--surface);border:1px solid var(--line-2);border-radius:8px;box-shadow:var(--shadow);padding:7px 10px;font-size:12px;color:var(--ink-2);pointer-events:none;display:flex;flex-direction:column;gap:3px;white-space:nowrap;}
+  .tr-tip b{color:var(--ink);font-variant-numeric:tabular-nums;}
+  .tr-table{margin-top:4px;font-size:12px;color:var(--ink-3);}
+  .tr-table summary{cursor:pointer;width:max-content;}
+  .tr-scroll{overflow-x:auto;margin-top:6px;}
   #ov-usage th:first-child,#ov-usage td:first-child{width:66%;}
   #ov-prod td:first-child .link-btn,#ov-usage td:first-child .link-btn{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   /* black-out tag chips (G: structured black-out input) */

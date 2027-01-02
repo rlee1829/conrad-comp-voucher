@@ -42,15 +42,73 @@ CompApp.viewOverview = (function () {
     // 바우처 종류별 집계 — 가져온 레코드는 카탈로그 id(product)가 비어 있고 원문 텍스트(productText)만
     // 있을 수 있으므로, id가 아니라 화면에 실제 표시되는 라벨(recordProductLabel)로 묶는다. 그래야
     // Room 바우처처럼 원문 설명만 있는 항목이 빈 칸으로 뭉치지 않고 종류별로 정확히 집계된다.
-    var prods = {}; rs.forEach(function (r) { var key = schema.recordProductLabel(r); if (!prods[key]) prods[key] = { iss: 0, used: 0 }; prods[key].iss++; if (r.status === 'USED') prods[key].used++; });
+    var prods = {}; rs.forEach(function (r) {
+      var key = schema.recordProductLabel(r); var x = prods[key] || (prods[key] = { iss: 0, used: 0, exp: 0, act: 0 }); x.iss++;
+      var es = effStatus(r);
+      if (es === 'USED') x.used++; else if (es === 'EXPIRED' || es === 'EXPIRED_PENDING') x.exp++; else if (es === 'ACTIVE') x.act++;
+    });
     var pkeys = Object.keys(prods);
     var parr = pkeys.map(function (p) { return { p: p, n: prods[p].iss }; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 4);
     $('ov-prod').innerHTML = parr.length ? '<table class="minitable"><thead><tr><th>' + t('바우처 종류') + '</th><th class="num">' + t('발행') + '</th></tr></thead><tbody>'
       + parr.map(function (x) { return '<tr class="clickable" data-drill="text" data-val="' + esc(x.p) + '"><td><span class="link-btn">' + esc(x.p) + '</span></td><td class="num">' + x.n + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="empty">' + t('데이터 없음') + '</div>';
-    var uarr = pkeys.map(function (p) { return { p: p, used: prods[p].used, iss: prods[p].iss }; }).filter(function (x) { return x.used > 0; }).sort(function (a, b) { return b.used - a.used; }).slice(0, 4);
-    $('ov-usage').innerHTML = uarr.length ? '<table class="minitable"><thead><tr><th>' + t('바우처 종류') + '</th><th class="num">' + t('USED') + '</th></tr></thead><tbody>'
-      + uarr.map(function (x) { return '<tr class="clickable" data-drill="used" data-val="' + esc(x.p) + '"><td><span class="link-btn">' + esc(x.p) + '</span></td><td class="num">' + x.used + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="empty">' + t('사용 내역 없음') + '</div>';
+    // 종류별 사용률 = 사용 ÷ (사용 + 만료 + 남음). 승인대기·반려·취소 건은 분모에서 뺀다.
+    var uarr = pkeys.map(function (p) { var x = prods[p], base = x.used + x.exp + x.act; return { p: p, used: x.used, exp: x.exp, act: x.act, base: base }; })
+      .filter(function (x) { return x.base > 0; }).sort(function (a, b) { return b.base - a.base; }).slice(0, 4);
+    $('ov-usage').innerHTML = uarr.length ? '<table class="minitable"><thead><tr><th>' + t('바우처 종류') + '</th><th class="num">' + t('USED') + '</th><th class="num">' + t('만료') + '</th><th class="num">' + t('남음') + '</th><th class="num">' + t('사용률') + '</th></tr></thead><tbody>'
+      + uarr.map(function (x) { return '<tr class="clickable" data-drill="used" data-val="' + esc(x.p) + '"><td><span class="link-btn">' + esc(x.p) + '</span></td><td class="num">' + x.used + '</td><td class="num">' + x.exp + '</td><td class="num">' + x.act + '</td><td class="num">' + Math.round(x.used / x.base * 100) + '%</td></tr>'; }).join('') + '</tbody></table>' : '<div class="empty">' + t('데이터 없음') + '</div>';
+    renderTrend();
   }
+  // 월별 추이 — 최근 12개월의 발행·사용 건수(위 기간 선택과 무관, 타입 탭은 반영).
+  // 발행은 발행일의 달, 사용은 사용일의 달로 센다. 승인대기·반려·취소 건은 발행에서 뺀다.
+  var trendData = null;
+  function trendMonths() {
+    var ym = todayStr().slice(0, 7), y = +ym.slice(0, 4), m = +ym.slice(5, 7), out = [];
+    for (var i = 11; i >= 0; i--) { var d = new Date(Date.UTC(y, m - 1 - i, 1)); out.push(d.toISOString().slice(0, 7)); }
+    return out;
+  }
+  function renderTrend() {
+    var months = trendMonths(), iss = {}, used = {};
+    records().forEach(function (r) {
+      if (!famMatch(r)) return;
+      if (r.issued && r.status !== 'PENDING' && r.status !== 'REJECTED' && r.status !== 'VOID') { var a = String(r.issued).slice(0, 7); iss[a] = (iss[a] || 0) + 1; }
+      if (r.status === 'USED' && r.usedDate) { var b = String(r.usedDate).slice(0, 7); used[b] = (used[b] || 0) + 1; }
+    });
+    var I = months.map(function (k) { return iss[k] || 0; }), U = months.map(function (k) { return used[k] || 0; });
+    trendData = { months: months, I: I, U: U };
+    var W = 1000, H = 230, L = 44, R = 96, T = 14, B = 30, pw = W - L - R, ph = H - T - B;
+    var max = Math.max.apply(null, I.concat(U).concat([1]));
+    var pow = Math.pow(10, Math.floor(Math.log10(max / 4 || 1))), raw = (max / 4) / pow;
+    var step = Math.max(1, (raw <= 1 ? 1 : raw <= 2 ? 2 : raw <= 5 ? 5 : 10) * pow), top = Math.ceil(max / step) * step;
+    var X = function (i) { return L + pw * i / 11; }, Y = function (v) { return T + ph - ph * v / top; };
+    var g = '';
+    for (var v = 0; v <= top; v += step) g += '<line class="tr-grid" x1="' + L + '" x2="' + (L + pw) + '" y1="' + Y(v) + '" y2="' + Y(v) + '"/><text class="tr-ax" x="' + (L - 8) + '" y="' + (Y(v) + 4) + '" text-anchor="end">' + v + '</text>';
+    months.forEach(function (k, i) { g += '<text class="tr-ax" x="' + X(i) + '" y="' + (H - 9) + '" text-anchor="middle">' + k.slice(2, 4) + '.' + k.slice(5) + '</text>'; });
+    function series(vals, cls) {
+      return '<polyline class="tr-line ' + cls + '" points="' + vals.map(function (v, i) { return X(i) + ',' + Y(v); }).join(' ') + '"/>'
+        + vals.map(function (v, i) { return '<circle class="tr-dot ' + cls + '" cx="' + X(i) + '" cy="' + Y(v) + '" r="4"/>'; }).join('');
+    }
+    // 끝 라벨: 두 선의 끝이 가까우면 위아래로 벌린다.
+    var yi = Y(I[11]), yu = Y(U[11]);
+    if (Math.abs(yi - yu) < 16) { var mid = (yi + yu) / 2, up = yi <= yu; yi = mid + (up ? -8 : 8); yu = mid + (up ? 8 : -8); }
+    var lab = '<text class="tr-end" x="' + (L + pw + 10) + '" y="' + (yi + 4) + '">' + t('발행 건수') + ' ' + I[11] + '</text><text class="tr-end" x="' + (L + pw + 10) + '" y="' + (yu + 4) + '">' + t('사용 건수') + ' ' + U[11] + '</text>';
+    var tbl = '<details class="tr-table"><summary>' + t('표로 보기') + '</summary><div class="tr-scroll"><table class="minitable"><thead><tr><th></th>' + months.map(function (k) { return '<th class="num">' + k.slice(2, 4) + '.' + k.slice(5) + '</th>'; }).join('') + '</tr></thead><tbody>'
+      + '<tr><td>' + t('발행 건수') + '</td>' + I.map(function (v) { return '<td class="num">' + v + '</td>'; }).join('') + '</tr><tr><td>' + t('사용 건수') + '</td>' + U.map(function (v) { return '<td class="num">' + v + '</td>'; }).join('') + '</tr></tbody></table></div></details>';
+    $('ov-trend').innerHTML = '<div class="tr-wrap" data-l="' + (L / W) + '" data-pw="' + (pw / W) + '"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + t('월별 추이 (최근 12개월)') + '">' + g
+      + '<line class="tr-cross" id="trCross" x1="0" x2="0" y1="' + T + '" y2="' + (T + ph) + '" style="display:none"/>' + series(I, 's1') + series(U, 's2') + lab + '</svg><div class="tr-tip" id="trTip" style="display:none"></div></div>' + tbl;
+  }
+  function trendHover(e) {
+    var wrap = e.target.closest('.tr-wrap'); if (!wrap || !trendData) return;
+    var box = wrap.querySelector('svg').getBoundingClientRect(), l = +wrap.dataset.l, pw = +wrap.dataset.pw;
+    var i = Math.round(((e.clientX - box.left) / box.width - l) / pw * 11);
+    var tip = $('trTip'), cross = $('trCross');
+    if (e.type === 'mouseleave' || i < 0 || i > 11) { tip.style.display = 'none'; cross.style.display = 'none'; return; }
+    var x = (l + pw * i / 11) * 1000; cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.style.display = '';
+    tip.innerHTML = '<b>' + trendData.months[i] + '</b><span><i class="tr-key s1"></i>' + t('발행 건수') + ' <b>' + trendData.I[i] + '</b></span><span><i class="tr-key s2"></i>' + t('사용 건수') + ' <b>' + trendData.U[i] + '</b></span>';
+    tip.style.display = ''; var px = (l + pw * i / 11) * box.width;
+    tip.style.left = Math.min(Math.max(px + 12, 0), box.width - tip.offsetWidth - 4) + 'px';
+  }
+  $('ov-trend').addEventListener('mousemove', trendHover);
+  $('ov-trend').addEventListener('mouseleave', trendHover, true);
   $('ov-apply').addEventListener('click', function () {
     state.ovState = { start: normDate($('ov-start').value) || state.ovState.start, end: normDate($('ov-end').value) || state.ovState.end };
     setDate('ov-start', state.ovState.start); setDate('ov-end', state.ovState.end); render();
