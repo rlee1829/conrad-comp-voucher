@@ -614,6 +614,11 @@ CompApp.i18n = (function () {
     '창을 열어 둔 사이 이 바우처가 삭제되었습니다. 창을 닫아 주세요.': 'This voucher was deleted while the window was open. Please close it.',
     // ---- 사용성 개선 (v41) ----
     '내 요청만': 'My requests',
+    '공용 목록은 관리자 모드에서만 고칠 수 있습니다.': 'Shared lists can only be changed in admin mode.',
+    '발행된 바우처의 만료일은 승인자가 [연장]으로 바꿉니다.': 'An approver changes the expiry of an issued voucher with [Extend].',
+    '발행된 바우처의 만료일은 승인자가 [연장]으로 바꿉니다. 승인대기 건만 선택해 주세요.': 'An approver changes the expiry of an issued voucher with [Extend]. Select pending items only.',
+    '발행 가능 종류 · 프리셋 목록 관리': 'Manage voucher types · preset lists',
+    '발행된 바우처의 만료일 변경': 'Change expiry of an issued voucher',
     '요청자 칸에 내 이름이 있거나 내가 등록한 건만 봅니다': 'Show only items with my name as requester or that I registered',
     '증서번호·목적·요청자·Mate·비고': 'Serial · purpose · requester · Mate · remark',
     '비워 두면 픽업 알림을 보낼 때마다 주소를 따로 넣어야 합니다.': 'If left blank, the address must be typed each time a pickup notice is sent.',

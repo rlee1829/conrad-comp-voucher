@@ -63,6 +63,10 @@ CompApp.viewIssue = (function () {
     populatePurposePresets(); renderProductSelect(); renderSerialHint();
   }
   // right-side catalog menu — full issuable list; click to select, ✎ edit, ✕ delete
+  // 발행 가능 종류와 프리셋 목록은 전 직원이 같이 쓰는 설정이라 관리자 모드에서만 고친다.
+  // 요청자·승인자는 목록에서 골라 쓰기만 한다(실수로 지우면 모든 사람 화면에서 사라지기 때문).
+  function canManage() { return operator.canAdmin(); }
+  function denyManage() { toast(t('공용 목록은 관리자 모드에서만 고칠 수 있습니다.')); }
   function renderProdMenu() {
     var cur = $('f-product') ? $('f-product').value : '';
     var html = '';
@@ -72,13 +76,14 @@ CompApp.viewIssue = (function () {
         var on = (state.issueFam === f && p.id === cur);
         return '<div class="pm-item' + (on ? ' active' : '') + '">'
           + '<button type="button" class="pm-pick" data-id="' + p.id + '" data-fam="' + f + '">' + esc(t(p.name)) + '</button>'
-          + '<span class="pm-acts"><button type="button" class="pedit" data-id="' + p.id + '" data-fam="' + f + '" title="' + t('수정') + '">✎</button><button type="button" class="pdel" data-id="' + p.id + '" data-fam="' + f + '" title="' + t('삭제') + '">✕</button></span>'
+          + (canManage() ? '<span class="pm-acts"><button type="button" class="pedit" data-id="' + p.id + '" data-fam="' + f + '" title="' + t('수정') + '">✎</button><button type="button" class="pdel" data-id="' + p.id + '" data-fam="' + f + '" title="' + t('삭제') + '">✕</button></span>' : '')
           + '</div>';
       }).join('');
     });
     $('prodMenu').innerHTML = html;
   }
   function productModal(existing) {
+    if (!canManage()) { denyManage(); return; }
     modal({
       title: existing ? t('바우처 종류 수정') : t('바우처 종류 추가'), sub: existing ? t('이 종류의 정보를 수정합니다.') : t('발행 가능 목록에 새 종류를 추가합니다 (이 브라우저에 저장).'), bodyHtml:
         '<div class="field"><label>' + t('타입') + '<span class="req">*</span></label><select id="ap-fam"' + (existing ? ' disabled' : '') + '><option value="FB">' + t('F&B 바우처') + '</option><option value="RM">' + t('Room 바우처') + '</option></select></div>'
@@ -105,6 +110,7 @@ CompApp.viewIssue = (function () {
     });
   }
   function deleteProduct(f, id) {
+    if (!canManage()) { denyManage(); return; }
     var p = CATALOG[f].find(function (x) { return x.id === id; }); if (!p) return;
     var used = records().filter(function (r) { return r.product === id; }).length;
     var body = used
@@ -185,6 +191,7 @@ CompApp.viewIssue = (function () {
   function saveBlackouts(a) { CompApp.metaStore.set(BLACKOUT_KEY, a); }
   $('btnBlackoutManage').addEventListener('click', blackoutManageModal);
   function blackoutManageModal() {
+    if (!canManage()) { denyManage(); return; }
     function body() { var list = getBlackouts(); return (list.length ? list.map(function (p, i) { return '<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line)"><span style="flex:1;font-size:13px">' + esc(p) + '</span><button type="button" class="btn btn-danger btn-sm pdel-bo" data-i="' + i + '">' + t('삭제') + '</button></div>'; }).join('') : '<div class="empty">' + t('목록이 비어 있습니다.') + '</div>') + '<div style="display:flex;gap:8px;margin-top:12px"><input type="text" id="bo-new" placeholder="' + esc(t('새 Black-out 추가')) + '"><button type="button" class="btn btn-primary btn-sm" id="bo-add" style="white-space:nowrap">' + t('추가') + '</button></div>'; }
     modal({
       title: t('Black-out 프리셋 관리'), sub: t('발행 폼에서 "프리셋에서 추가"로 선택할 수 있는 목록입니다.'), bodyHtml: body(), buttons: [{ label: t('닫기') }], wire: function wire(b) {
@@ -194,6 +201,7 @@ CompApp.viewIssue = (function () {
     });
   }
   function purposeManageModal() {
+    if (!canManage()) { denyManage(); return; }
     function body() { var list = getPurposes(); return (list.length ? list.map(function (p, i) { return '<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line)"><span style="flex:1;font-size:13px">' + esc(p) + '</span><button type="button" class="btn btn-danger btn-sm pdel-purpose" data-i="' + i + '">' + t('삭제') + '</button></div>'; }).join('') : '<div class="empty">' + t('목록이 비어 있습니다.') + '</div>') + '<div style="display:flex;gap:8px;margin-top:12px"><input type="text" id="pp-new" placeholder="' + esc(t('새 목적 추가')) + '"><button type="button" class="btn btn-primary btn-sm" id="pp-add" style="white-space:nowrap">' + t('추가') + '</button></div>'; }
     modal({
       title: t('자주 쓰는 목적 관리'), sub: t('선택 시 세부 목적에 자동 입력됩니다.'), bodyHtml: body(), buttons: [{ label: t('닫기') }], wire: function wire(b) {
@@ -213,6 +221,9 @@ CompApp.viewIssue = (function () {
     $('f-mate-opt').textContent = canAppr ? t('(GM 승인 완료 시 필수)') : t('(선택)');
     $('btnIssue').textContent = canAppr ? t('발행 등록') : t('발행 요청');
     if (!canAppr) $('f-gm').checked = false;  // Mate 번호는 지우지 않는다 — 요청에 함께 실어 보낸다
+    var mg = canManage();
+    ['btnAddProduct', 'btnPurposeManage', 'btnBlackoutManage'].forEach(function (id) { $(id).style.display = mg ? '' : 'none'; });
+    if ($('prodMenu').innerHTML) renderProdMenu();
   }
   function resetForm() {
     $('f-batch').checked = false; $('f-qty').value = 1; $('f-qty').disabled = true; CompApp.ui.setDate('f-issued', todayStr());

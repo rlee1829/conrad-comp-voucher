@@ -568,6 +568,7 @@ CompApp.workflow = (function () {
           var f = b.querySelector('#fs-field').value, v = b.querySelector('#fs-val').value;
           if (f === 'valid') { v = normDate(v); if (!validDate(v)) { setErr(t('만료일을 YYYY-MM-DD 형식으로 입력하세요.')); return false; } }
           if (v === '') { setErr(t('값을 입력하세요.')); return false; }
+          if (f === 'valid' && !operator.canApprove() && list.some(function (r) { return r.status !== 'PENDING'; })) { setErr(t('발행된 바우처의 만료일은 승인자가 [연장]으로 바꿉니다. 승인대기 건만 선택해 주세요.')); return false; }
           var fl = FIELD_OPTS.find(function (x) { return x.k === f; }).l;
           var before = snapshotBefore(list);
           var batchId = schema.uid();
@@ -593,6 +594,9 @@ CompApp.workflow = (function () {
     // 증서번호 수정은 승인자·관리자만 — 반려 후 재발행 시 실물 바우처(번호 찍힌 용지)가 승인자
     // 손에 그대로 남아있거나, 인쇄 중 훼손돼 그 번호를 다시 쓸 수 없게 된 경우를 바로잡는 용도.
     // 값을 비우면(다른 번호로 재사용 예정) 이 레코드는 [다음 발행 번호] 계산에서 빠진다.
+    // 만료일은 승인 전(승인대기) 요청에서만 요청자가 고칠 수 있다. 발행된 뒤의 만료일 변경은 연장이고,
+    // 연장은 승인자가 Mate 번호와 함께 [연장]으로 한다 — [수정]으로 그 절차를 건너뛰지 못하게 잠근다.
+    var validLocked = !operator.canApprove() && r.status !== 'PENDING';
     var serialField = operator.canApprove()
       ? '<div class="field"><label>' + t('증서번호') + '</label><input type="text" id="e-serial" value="' + esc(r.serial || '') + '">'
         + '<div style="font-size:11px;color:var(--ink-3);margin-top:4px">' + t('반려·파손 등으로 실물 바우처를 다시 써야 하면 여기서 번호를 비우거나 새 번호로 바꾸세요. 다른 건과 겹치는 번호는 저장할 수 없습니다.') + '</div></div>'
@@ -602,7 +606,7 @@ CompApp.workflow = (function () {
         + serialField
         + '<div class="field full"><label>' + t('바우처 종류') + '</label><select id="e-product">' + prodOpts + '</select></div>'
         + '<div class="field"><label>' + t('금액 (원)') + '</label><input type="number" id="e-amount" value="' + (r.amount || 0) + '" step="1000"></div>'
-        + '<div class="field"><label>' + t('만료일') + '</label>' + dateFieldHTML('e-valid', r.valid || '') + '</div>'
+        + '<div class="field"><label>' + t('만료일') + '</label>' + dateFieldHTML('e-valid', r.valid || '') + (validLocked ? '<div class="hintline">' + t('발행된 바우처의 만료일은 승인자가 [연장]으로 바꿉니다.') + '</div>' : '') + '</div>'
         + '<div class="field"><label>' + t('사유 카테고리') + '</label><select id="e-cat">' + catOpts + '</select></div>'
         + '<div class="field"><label>' + t('요청자') + '</label><input type="text" id="e-req" value="' + esc(r.req || '') + '"></div>'
         + '<div class="field"><label>' + t('요청자 이메일') + ' <span class="opt">' + t('(픽업 알림용)') + '</span></label><input type="text" id="e-reqmail" value="' + esc(r.reqEmail || '') + '"></div>'
@@ -611,7 +615,10 @@ CompApp.workflow = (function () {
         + '<div class="field"><label>' + t('비고') + '</label><input type="text" id="e-remark" value="' + esc(r.remark || '') + '"></div>'
         + '<div class="field full"><label>' + t('Black-out 날짜') + '</label><div id="e-blackout-editor"></div></div>'
         + '<div class="field full"><label>' + t('변경 사유') + '<span class="req">*</span></label><input type="text" id="e-reason" placeholder="' + esc(t('예: 증서번호 오타 수정 / 만료일 정정')) + '"></div></div>',
-      wire: function (b) { boEditor = CompApp.ui.wireBlackoutEditor('e-bo', b.querySelector('#e-blackout-editor'), schema.normalizeBlackoutTags(r), CompApp.viewIssue.getBlackouts); },
+      wire: function (b) {
+        if (validLocked) b.querySelectorAll('#e-valid, #e-valid + .dp-native').forEach(function (el) { el.disabled = true; });
+        boEditor = CompApp.ui.wireBlackoutEditor('e-bo', b.querySelector('#e-blackout-editor'), schema.normalizeBlackoutTags(r), CompApp.viewIssue.getBlackouts);
+      },
       buttons: [{ label: t2('취소', 'Cancel') }, {
         label: t('저장'), cls: 'btn-primary', onClick: function (b, setErr) {
           var reason = b.querySelector('#e-reason').value.trim(); if (!reason) { setErr(t('변경 사유를 입력해야 저장할 수 있습니다.')); return false; }
@@ -632,7 +639,8 @@ CompApp.workflow = (function () {
           }
           if (eSerialEl) set('serial', newSerial, '증서번호');
           set('product', b.querySelector('#e-product').value, '종류'); set('amount', parseInt(b.querySelector('#e-amount').value, 10) || 0, '금액');
-          set('valid', normDate(b.querySelector('#e-valid').value), '만료일'); set('cat', b.querySelector('#e-cat').value, '사유');
+          if (!validLocked) set('valid', normDate(b.querySelector('#e-valid').value), '만료일');
+          set('cat', b.querySelector('#e-cat').value, '사유');
           set('req', b.querySelector('#e-req').value.trim(), '요청자'); set('purpose', b.querySelector('#e-purpose').value.trim(), '목적');
           set('mate', b.querySelector('#e-mate').value.trim(), 'Mate'); set('remark', b.querySelector('#e-remark').value.trim(), '비고');
           set('reqEmail', b.querySelector('#e-reqmail').value.trim(), '요청자 이메일');
