@@ -27,12 +27,14 @@ CompApp.viewList = (function () {
     if (state.filterProductVal) { var p = prodById(state.filterProductVal); out.push(t('종류: ') + ((p && t(p.name)) || state.filterProductVal)); }
     if (state.filterPickup) out.push(t('픽업: ') + (state.filterPickup === 'OPEN' ? t('인쇄대기+픽업대기') : schema.pickupLabel(state.filterPickup)));
     if (dF || dT) out.push(dLabel + ': ' + (dF || '…') + ' ~ ' + (dT || '…'));
+    if (state.filterMate) out.push(t('Mate 승인번호: ') + (state.filterMate === 'has' ? t('있음') : t('없음')));
     if (state.filterMine) out.push(t('내 요청만'));
     if (ft) out.push(t('검색: ') + ft);
     return out;
   }
   // opts.ignoreStatus — 상태 필터만 빼고 거른다. 미니칩(상태별 건수)이 나머지 필터를 그대로 반영하게
   // 해서, "총 발행" 칩 숫자와 실제 목록 건수가 어긋나 보이지 않도록 하기 위한 것.
+  function hasMate(r) { return !!String(r.mate || '').trim(); }
   function filtered(opts) {
     opts = opts || {};
     var fs = $('filterStatus').value, fc = $('filterCat').value, ft = $('filterText').value.trim().toLowerCase();
@@ -42,7 +44,8 @@ CompApp.viewList = (function () {
       if (fc && r.cat !== fc) return false;
       if (state.filterProductVal && r.product !== state.filterProductVal) return false;
       if (state.filterMine && !CompApp.operator.isMine(r)) return false;
-      if (state.filterPickup) {
+      if (state.filterMate && !opts.ignoreMate && (state.filterMate === 'has') !== hasMate(r)) return false;
+      if (state.filterPickup && !opts.ignorePickup) {
         var pk = schema.pickupState(r);
         if (state.filterPickup === 'OPEN' ? (pk !== 'TOPRINT' && pk !== 'TOPICKUP') : pk !== state.filterPickup) return false;
       }
@@ -74,7 +77,7 @@ CompApp.viewList = (function () {
       }
       if (av < bv) return state.sortDir === 'asc' ? -1 : 1;
       if (av > bv) return state.sortDir === 'asc' ? 1 : -1;
-      return 0;
+      return a.serial < b.serial ? -1 : (a.serial > b.serial ? 1 : 0);   // 같은 값끼리는 증서번호 순
     });
     return rows;
   }
@@ -82,7 +85,24 @@ CompApp.viewList = (function () {
     var arr = state.sortKey === key ? '<span class="arr">' + (state.sortDir === 'asc' ? '▲' : '▼') + '</span>' : '';
     return '<th class="sortable' + (cls ? ' ' + cls : '') + '" data-sort="' + key + '">' + label + arr + '</th>';
   }
+  function chipsHtml(axis, cur, data) {
+    return data.map(function (d) { return '<button type="button" class="mini-chip' + (cur === d.f ? ' active' : '') + '" data-axis="' + axis + '" data-val="' + d.f + '"><b>' + d.v + '</b>' + d.k + '</button>'; }).join('');
+  }
   function renderChips() {
+    // 대기함에서는 그 대기함에 맞는 숫자를 보여 준다 — 예전엔 어디서나 발행 상태별 숫자라 대기함과 무관했다.
+    var nav = state.listOpts ? state.listOpts.nav : '';
+    if (nav === 'approvals') {
+      var ps = filtered({ ignoreMate: true }), nHas = ps.filter(hasMate).length;
+      $('chips').innerHTML = chipsHtml('mate', state.filterMate, [{ k: t('승인대기'), v: ps.length, f: '' }, { k: t('Mate 번호 있음'), v: nHas, f: 'has' }, { k: t('번호 없음'), v: ps.length - nHas, f: 'none' }]);
+      return;
+    }
+    if (nav === 'pickup') {
+      var by2 = { TOPRINT: 0, TOPICKUP: 0 };
+      filtered({ ignorePickup: true }).forEach(function (r) { var p = schema.pickupState(r); if (by2[p] != null) by2[p]++; });
+      $('chips').innerHTML = chipsHtml('pick', state.filterPickup, [{ k: t('인쇄+픽업 대기'), v: by2.TOPRINT + by2.TOPICKUP, f: 'OPEN' }, { k: t('인쇄대기'), v: by2.TOPRINT, f: 'TOPRINT' }, { k: t('픽업대기'), v: by2.TOPICKUP, f: 'TOPICKUP' }]);
+      return;
+    }
+    if (nav === 'rejected') { $('chips').innerHTML = chipsHtml('none', null, [{ k: t('반려'), v: filtered().length, f: '' }]); return; }
     // 상태 필터를 제외한 나머지 필터를 반영한다 — 상태 필터가 없으면 "총 발행" 칩 = 목록 건수.
     // 목록 자체가 기본적으로 승인대기·반려를 뺀 발행완료 건만 보여주므로(filtered() 참고), 이
     // 미니칩도 승인대기·반려를 빼고 집계해야 "총 발행" 숫자가 실제 목록 건수와 어긋나지 않는다.
@@ -94,7 +114,7 @@ CompApp.viewList = (function () {
       { k: t('USED'), v: by.USED, f: 'USED' }, { k: t('EXPIRED'), v: by.EXPIRED, f: 'EXPIRED' }, { k: t('VOID'), v: by.VOID, f: 'VOID' }
     ];
     var cur = $('filterStatus').value;
-    $('chips').innerHTML = data.map(function (d) { return '<button type="button" class="mini-chip' + (cur === d.f ? ' active' : '') + '" data-fstat="' + d.f + '"><b>' + d.v + '</b>' + d.k + '</button>'; }).join('');
+    $('chips').innerHTML = chipsHtml('stat', cur, data);
   }
   function populateProductFilter() {
     var sel = $('filterProduct'); if (!sel) return;
@@ -134,7 +154,7 @@ CompApp.viewList = (function () {
         + '<td><span class="badge ' + STATUS_CLASS[es] + '">' + schema.statusLabel(es) + '</span></td>'
         + '<td class="cat-purpose" title="' + esc(schema.catLabel(r.cat) + ' — ' + (r.purpose || '')) + '"><span class="cat">' + schema.catLabel(r.cat) + '</span> <span class="purpose-inline">' + esc(r.purpose) + '</span></td>'
         + '<td class="req-by">' + esc(r.req || '') + '</td>'
-        + '<td class="mate-no">' + esc(r.mate || '—') + '</td>'
+        + '<td class="mate-no">' + (r.status === 'PENDING' && !hasMate(r) ? '<span class="mate-missing">' + t('번호 없음') + '</span>' : esc(r.mate || '—')) + '</td>'
         + '<td class="remark-cell" title="' + esc(schema.displayRemark(r.remark)) + '">' + (schema.displayRemark(r.remark) ? esc(schema.displayRemark(r.remark)) : '—') + '</td>'
         + '<td><div class="rowact">' + acts + '</div></td></tr>';
     }).join('');
@@ -216,7 +236,14 @@ CompApp.viewList = (function () {
   $('filterCat').addEventListener('change', function () { state.page = 1; render(); });
   $('filterProduct').addEventListener('change', function () { state.filterProductVal = this.value; state.page = 1; render(); });
   $('filterPickup').addEventListener('change', function () { state.filterPickup = this.value; state.page = 1; render(); });
-  $('chips').addEventListener('click', function (e) { var c = e.target.closest('.mini-chip'); if (!c) return; $('filterStatus').value = c.dataset.fstat; state.page = 1; render(); });
+  $('chips').addEventListener('click', function (e) {
+    var c = e.target.closest('.mini-chip'); if (!c) return;
+    if (c.dataset.axis === 'stat') $('filterStatus').value = c.dataset.val;
+    else if (c.dataset.axis === 'mate') state.filterMate = c.dataset.val;
+    else if (c.dataset.axis === 'pick') { state.filterPickup = c.dataset.val; $('filterPickup').value = c.dataset.val; }
+    else return;
+    state.page = 1; render();
+  });
   $('filterDateField').addEventListener('change', function () { state.page = 1; render(); });
   ['fDateFrom', 'fDateTo'].forEach(function (id) { $(id).addEventListener('change', function () { state.page = 1; render(); }); });
   $('filterText').addEventListener('input', function () { state.page = 1; render(); });

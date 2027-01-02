@@ -614,6 +614,11 @@ CompApp.i18n = (function () {
     '창을 열어 둔 사이 이 바우처가 삭제되었습니다. 창을 닫아 주세요.': 'This voucher was deleted while the window was open. Please close it.',
     // ---- 사용성 개선 (v41) ----
     '내 요청만': 'My requests',
+    'Mate 승인번호: ': 'Mate approval no.: ',
+    '있음': 'given',
+    '없음': 'missing',
+    'Mate 번호 있음': 'Mate no. given',
+    '번호 없음': 'No Mate no.',
     '한 쪽에': 'per page',
     '조건에 맞는 ': 'Select all ',
     '건 전체 선택': ' matching items',
