@@ -5,7 +5,8 @@
 window.CompApp = window.CompApp || {};
 CompApp.state = {
   fam: 'ALL', issueFam: 'FB', view: 'list', selectedCat: '',
-  sortKey: 'serial', sortDir: 'desc', page: 1, perPage: 20,
+  sortKey: 'serial', sortDir: 'desc', page: 1,
+  perPage: (function () { try { var n = parseInt(localStorage.getItem('compVoucherPerPage'), 10); return [20, 50, 100, 200].indexOf(n) >= 0 ? n : 20; } catch (e) { return 20; } })(),
   filterProductVal: '', selected: {}, ovState: { start: '', end: '' },
   filterMine: false, // 내 요청만 보기(요청자 칸에 내 이름이 있거나 내가 등록한 건)
   filterPickup: '', // '' | TOPRINT | TOPICKUP | PICKED — 픽업 흐름 필터(상태 필터와 별개 축)
@@ -54,6 +55,7 @@ CompApp.router = (function () {
     // go('list') 이후에 다시 맥락을 세우므로, 여기서 지우는 게 모든 경로에 일관되게 먹는다.
     if (v === 'list') state.listOpts = null;
     state.view = v; state.selected = {};
+    renderCounts();
     document.querySelectorAll('.navitem').forEach(function (n) { n.setAttribute('aria-current', n.dataset.view === v ? 'true' : 'false'); });
     ['overview', 'list', 'issue', 'integrity', 'importexport', 'auditlog', 'guide'].forEach(function (k) { $('view-' + k).classList.toggle('active', k === v); });
     $('scopeSeg').style.display = (v === 'issue' || v === 'guide') ? 'none' : '';
@@ -73,13 +75,24 @@ CompApp.router = (function () {
     renderCounts();
   }
 
+  // 발행이 끝난 건(승인대기·반려 제외). 바우처 목록과 "총 발행" 숫자가 세는 범위와 같다.
+  function isIssued(r) { return r.status !== 'PENDING' && r.status !== 'REJECTED'; }
+  // 타입 탭(전체/F&B/Room/HR) 옆 숫자는 지금 보고 있는 화면이 세는 범위를 따른다 — 목록에서는 발행된 건,
+  // 대기함에서는 그 대기함의 건. 예전엔 어디서나 전체 건수라 목록의 "총 발행"과 달라 보였다.
+  function ctxMatch(r) {
+    var nav = (state.view === 'list' && state.listOpts) ? state.listOpts.nav : '';
+    if (nav === 'approvals') return r.status === 'PENDING';
+    if (nav === 'rejected') return r.status === 'REJECTED';
+    if (nav === 'pickup') { var p = CompApp.schema.pickupState(r); return p === 'TOPRINT' || p === 'TOPICKUP'; }
+    return isIssued(r);
+  }
   function renderCounts() {
-    var records = CompApp.db.cache.records;
-    $('sc-all').textContent = records.length;
-    $('sc-fb').textContent = records.filter(function (r) { return r.fam === 'FB'; }).length;
-    $('sc-rm').textContent = records.filter(function (r) { return r.fam === 'RM'; }).length;
-    $('sc-hr').textContent = records.filter(function (r) { return r.fam === 'HR'; }).length;
-    $('nav-list-n').textContent = records.filter(famMatch).length;
+    var records = CompApp.db.cache.records, ctx = records.filter(ctxMatch);
+    $('sc-all').textContent = ctx.length;
+    $('sc-fb').textContent = ctx.filter(function (r) { return r.fam === 'FB'; }).length;
+    $('sc-rm').textContent = ctx.filter(function (r) { return r.fam === 'RM'; }).length;
+    $('sc-hr').textContent = ctx.filter(function (r) { return r.fam === 'HR'; }).length;
+    $('nav-list-n').textContent = records.filter(function (r) { return famMatch(r) && isIssued(r); }).length;
     $('nav-appr-n').textContent = records.filter(function (r) { return famMatch(r) && r.status === 'PENDING'; }).length;
     $('nav-rejected-n').textContent = records.filter(function (r) { return famMatch(r) && r.status === 'REJECTED'; }).length;
     $('nav-pickup-n').textContent = records.filter(function (r) {
@@ -113,7 +126,7 @@ CompApp.router = (function () {
     // 제목도 그 대기함 이름으로 바꾼다 — 같은 목록 화면이지만 어디에 있는지 헷갈리지 않도록.
     if (opts.nav) document.querySelectorAll('.navitem').forEach(function (x) { x.setAttribute('aria-current', x.dataset.view === opts.nav ? 'true' : 'false'); });
     if (opts.title) { $('viewTitle').textContent = famLabel(state.fam) + ' ' + t(opts.title); $('viewDesc').textContent = t(opts.desc || ''); }
-    if (opts.nav) state.listOpts = opts;   // 타입 탭을 바꿔도 이 대기함에 그대로 머무르도록 기억
+    if (opts.nav) { state.listOpts = opts; renderCounts(); }   // 타입 탭을 바꿔도 이 대기함에 그대로 머무르도록 기억
     if (!opts.silent) toast(t('목록 필터 적용'));
   }
 

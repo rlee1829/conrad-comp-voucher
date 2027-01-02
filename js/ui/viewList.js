@@ -150,11 +150,12 @@ CompApp.viewList = (function () {
     cf.classList.toggle('filter-on', af.length > 0);
     cf.title = af.length ? t('적용 중: ') + af.join(' · ') : '';
     $('btnMine').setAttribute('aria-pressed', state.filterMine ? 'true' : 'false');
-    renderBulkbar();
+    renderBulkbar(rows, slice);
     var pg = $('pager');
-    if (total <= state.perPage) { pg.innerHTML = '<span class="pinfo">' + total + t('건') + '</span>'; }
+    var pinfo = '<span class="pinfo">' + total + t('건') + ' · ' + t('한 쪽에') + ' <select id="perPageSel">' + [20, 50, 100, 200].map(function (n) { return '<option' + (n === state.perPage ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></span>';
+    if (total <= state.perPage) { pg.innerHTML = pinfo; }
     else {
-      pg.innerHTML = '<span class="pinfo">' + total + t('건') + '</span>'
+      pg.innerHTML = pinfo
         + '<button id="pgFirst" ' + (state.page === 1 ? 'disabled' : '') + '>«</button><button id="pgPrev" ' + (state.page === 1 ? 'disabled' : '') + '>‹ ' + t('이전') + '</button>'
         + '<span class="pg-jump-wrap"><input type="number" id="pgJump" class="pg-jump" min="1" max="' + pages + '" value="' + state.page + '"> / ' + pages + '</span>'
         + '<button id="pgNext" ' + (state.page === pages ? 'disabled' : '') + '>' + t('다음') + ' ›</button><button id="pgLast" ' + (state.page === pages ? 'disabled' : '') + '>»</button>';
@@ -170,20 +171,43 @@ CompApp.viewList = (function () {
       jumpEl.addEventListener('change', doJump);
       jumpEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') doJump(); });
     }
+    $('perPageSel').addEventListener('change', function () {
+      state.perPage = parseInt(this.value, 10) || 20; state.page = 1;
+      try { localStorage.setItem('compVoucherPerPage', String(state.perPage)); } catch (e) {}
+      render();
+    });
   }
-  function renderBulkbar() {
+  // 선택한 건의 상태에 맞는 버튼만 보여 준다 — 예전엔 승인 대기함에서도 인쇄·픽업 버튼까지 12개가 한 줄로
+  // 나왔다. 삭제는 다른 버튼과 떨어뜨려 오른쪽 끝에 둔다.
+  function renderBulkbar(rows, slice) {
     var ids = Object.keys(state.selected).filter(function (id) { return state.selected[id]; });
     var w = $('bulkbarWrap');
     if (!ids.length) { w.innerHTML = ''; return; }
+    var byId = {}; records().forEach(function (r) { byId[r.id] = r; });
+    var recs = ids.map(function (id) { return byId[id]; }).filter(Boolean);
+    function any(fn) { return recs.some(fn); }
+    var pend = any(function (r) { return r.status === 'PENDING'; });
+    var act = any(function (r) { return r.status === 'ACTIVE'; });
+    var live = act || any(function (r) { return r.status === 'EXPIRED'; });
+    var toPrint = any(function (r) { return schema.pickupState(r) === 'TOPRINT'; });
+    var toPick = any(function (r) { return schema.pickupState(r) === 'TOPICKUP'; });
+    // 이 쪽을 다 골랐는데 조건에 맞는 건이 더 있으면, 나머지까지 한 번에 고를 수 있게 한다.
+    var pageAll = slice && slice.length > 0 && slice.every(function (r) { return state.selected[r.id]; });
+    var moreToSelect = pageAll && rows.length > slice.length && !rows.every(function (r) { return state.selected[r.id]; });
     w.innerHTML = '<div class="bulkbar"><span class="cntsel">' + ids.length + t('건 선택') + '</span>'
-      + (canApprove ? '<button data-bulk="approve">' + t('승인') + '</button><button data-bulk="reject">' + CompApp.i18n.t2('반려', 'Reject') + '</button>' : '')
-      + (canAdmin ? '<button data-bulk="use">' + t('사용처리') + '</button>' : '')
-      + (canApprove ? '<button data-bulk="extend">' + t('기간연장') + '</button>' : '')
-      + (canAdmin ? '<button data-bulk="void">' + t('발행취소') + '</button>' : '')
-      + (canApprove ? '<button data-bulk="voucher">' + t('바우처 인쇄') + '</button><button data-bulk="printed">' + t('인쇄완료') + '</button><button data-bulk="notify">' + t('픽업 알림') + '</button><button data-bulk="pickedup">' + t('픽업완료') + '</button>' : '')
+      + '<button data-bulk="clear" class="bulk-plain">' + t('선택해제') + '</button>'
+      + (moreToSelect ? '<button data-bulk="selall" class="bulk-plain">' + t('조건에 맞는 ') + rows.length + t('건 전체 선택') + '</button>' : '')
+      + '<span class="bulk-sep"></span>'
+      + (canApprove && pend ? '<button data-bulk="approve">' + t('승인') + '</button><button data-bulk="reject">' + CompApp.i18n.t2('반려', 'Reject') + '</button>' : '')
+      + (canAdmin && live ? '<button data-bulk="use">' + t('사용처리') + '</button>' : '')
+      + (canApprove && live ? '<button data-bulk="extend">' + t('기간연장') + '</button>' : '')
+      + (canAdmin && (act || pend) ? '<button data-bulk="void">' + t('발행취소') + '</button>' : '')
+      + (canApprove && act ? '<button data-bulk="voucher">' + t('바우처 인쇄') + '</button>' : '')
+      + (canApprove && toPrint ? '<button data-bulk="printed">' + t('인쇄완료') + '</button>' : '')
+      + (canApprove && toPick ? '<button data-bulk="notify">' + t('픽업 알림') + '</button><button data-bulk="pickedup">' + t('픽업완료') + '</button>' : '')
       + '<button data-bulk="field">' + t('일괄입력') + '</button>'
-      + (canAdmin ? '<button data-bulk="delete" class="reject-a">' + t('삭제') + '</button>' : '')
-      + '<button data-bulk="clear">' + t('선택해제') + '</button></div>';
+      + (canAdmin ? '<button data-bulk="delete" class="bulk-danger">' + t('삭제') + '</button>' : '')
+      + '</div>';
   }
   function clearFilters() { CompApp.router.resetFilterInputs(); state.page = 1; render(); }
   $('btnClearFilter').addEventListener('click', clearFilters);
@@ -209,7 +233,11 @@ CompApp.viewList = (function () {
     if (e.target.classList.contains('rowchk')) { var id = e.target.dataset.id; if (e.target.checked) state.selected[id] = true; else delete state.selected[id]; render(); return; }
     var b = e.target.closest('button[data-act]'); if (!b) return; CompApp.workflow.rowAction(b.dataset.act, b.dataset.id);
   });
-  $('bulkbarWrap').addEventListener('click', function (e) { var b = e.target.closest('button[data-bulk]'); if (!b) return; CompApp.workflow.bulkAction(b.dataset.bulk); });
+  $('bulkbarWrap').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-bulk]'); if (!b) return;
+    if (b.dataset.bulk === 'selall') { filtered().forEach(function (r) { state.selected[r.id] = true; }); render(); return; }
+    CompApp.workflow.bulkAction(b.dataset.bulk);
+  });
 
   return { render: render, filtered: filtered };
 })();
