@@ -152,7 +152,9 @@ CompApp.schema = (function () {
   // 요청자 칸에서 부서만 뽑는다 — "이름 (부서)", "이름/부서", "이름, 부서". 구분 기호가 없으면 ''.
   function deptOf(req) { var q = String(req || '').trim(); var m = /\(([^)]+)\)\s*$/.exec(q); if (m) return m[1].trim(); var i = Math.max(q.lastIndexOf('/'), q.lastIndexOf(',')); return i >= 0 ? q.slice(i + 1).trim() : ''; }
   // 같은 부서를 다르게 적은 것(대소문자·띄어쓰기)을 한 줄로 묶는 키.
-  function deptKey(s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); }
+  // 이름이 달라도 같은 부서인 것(F&B = FB, Housekeeping = HK)도 여기서 한 키로 모은다.
+  var DEPT_ALIAS = { 'f&b': 'fb', 'housekeeping': 'hk' };
+  function deptKey(s) { var k = String(s || '').toLowerCase().replace(/\s+/g, ''); return DEPT_ALIAS[k] || k; }
   function money(n) { return n ? ('₩' + Number(n).toLocaleString()) : '—'; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   // 오늘 날짜는 항상 한국 시간(KST, UTC+9) 기준. toISOString()은 UTC라서 그대로 쓰면 오전 9시 전에는
