@@ -295,7 +295,7 @@ CompApp.i18n = (function () {
     ' · Room ': ' · Room ',
     ' · HR ': ' · HR ',
     '백업에서 복원': 'Restore from Backup',
-    '매일 저녁 8시 자동 저장되는 백업(.json)에서 복원합니다. id가 같으면 덮어쓰고, 없으면 추가합니다 — 몇 번을 다시 올려도 중복이 생기지 않습니다.': 'Restores from the daily 8pm auto-backup (.json). Records with a matching id are overwritten, new ones are added — running it again never creates duplicates.',
+    '매일 회사 OneDrive의 CompVoucher Backup 폴더에 저장되는 백업(vouchers_날짜.json)에서 복원합니다. id가 같으면 덮어쓰고, 없으면 추가합니다 — 몇 번을 다시 올려도 중복이 생기지 않습니다.': 'Restores from the daily backup saved in the company OneDrive folder CompVoucher Backup (vouchers_date.json). Records with a matching id are overwritten, new ones are added — running it again never creates duplicates.',
     '백업 파일 선택 (.json)': 'Choose backup file (.json)',
     '복원': 'Restore',
     '복원할 백업 파일을 선택하세요.': 'Choose a backup file to restore.',
