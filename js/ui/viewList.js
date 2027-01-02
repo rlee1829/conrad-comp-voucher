@@ -131,10 +131,14 @@ CompApp.viewList = (function () {
     if (state.page > pages) state.page = pages;
     var slice = rows.slice((state.page - 1) * state.perPage, state.page * state.perPage);
     var allSel = slice.length > 0 && slice.every(function (r) { return state.selected[r.id]; });
+    // 승인 대기함·반려함에서는 아직 쓰이지 않은 건뿐이라 사용일 칸을 빼고, 승인에 필요한 Mate 번호와
+    // 요청자를 상태 바로 옆에 둔다 — 오른쪽 끝에 있으면 버튼 칸에 가려 가로로 밀어야 보였다.
+    var nav = state.listOpts ? state.listOpts.nav : '', queue = nav === 'approvals' || nav === 'rejected';
+    var mateTh = '<th>' + t('Mate 승인') + '</th>', reqTh = '<th>' + t('요청자 항목') + '</th>';
     var head = '<thead><tr>'
       + '<th class="chkcol"><input type="checkbox" id="selAll" ' + (allSel ? 'checked' : '') + '></th>'
-      + th('serial', t('증서번호')) + '<th>' + t('타입') + '</th>' + th('product', t('바우처 종류')) + th('issued', t('발행일')) + th('valid', t('만료일')) + '<th>' + t('사용일') + '</th>' + th('status', t('상태'))
-      + '<th>' + t('사유 / 세부목적') + '</th><th>' + t('요청자 항목') + '</th><th>' + t('Mate 승인') + '</th><th>' + t('비고') + '</th><th></th></tr></thead>';
+      + th('serial', t('증서번호')) + '<th>' + t('타입') + '</th>' + th('product', t('바우처 종류')) + th('issued', t('발행일')) + th('valid', t('만료일')) + (queue ? '' : '<th>' + t('사용일') + '</th>') + th('status', t('상태')) + (queue ? mateTh + reqTh : '')
+      + '<th>' + t('사유 / 세부목적') + '</th>' + (queue ? '' : reqTh + mateTh) + '<th>' + t('비고') + '</th><th></th></tr></thead>';
     var body = slice.map(function (r) {
       var es = effStatus(r), sel = state.selected[r.id];
       var acts = '';
@@ -145,16 +149,17 @@ CompApp.viewList = (function () {
       if ((r.status === 'PENDING' || r.status === 'ACTIVE') && canAdmin) acts += '<button data-act="void" data-id="' + r.id + '">' + t('취소') + '</button>';
       acts += '<button data-act="edit" data-id="' + r.id + '">' + t('수정') + '</button>';
       var prodLabel = schema.recordProductLabel(r);
+      var reqTd = '<td class="req-by">' + esc(r.req || '') + '</td>';
+      var mateTd = '<td class="mate-no">' + (r.status === 'PENDING' && !hasMate(r) ? '<span class="mate-missing">' + t('번호 없음') + '</span>' : esc(r.mate || '—')) + '</td>';
       return '<tr class="' + (sel ? 'sel' : '') + '">'
         + '<td class="chkcol"><input type="checkbox" class="rowchk" data-id="' + r.id + '" ' + (sel ? 'checked' : '') + '></td>'
         + '<td class="serial"><button data-act="detail" data-id="' + r.id + '">' + r.serial + '</button></td>'
         + '<td>' + famBadge(r.fam) + '</td>'
         + '<td class="prod" title="' + esc(prodLabel) + '">' + esc(prodLabel) + '</td>'
-        + '<td class="date">' + r.issued + '</td><td class="date">' + r.valid + '</td><td class="date">' + (r.usedDate || '—') + '</td>'
-        + '<td><span class="badge ' + STATUS_CLASS[es] + '">' + schema.statusLabel(es) + '</span></td>'
+        + '<td class="date">' + r.issued + '</td><td class="date">' + r.valid + '</td>' + (queue ? '' : '<td class="date">' + (r.usedDate || '—') + '</td>')
+        + '<td><span class="badge ' + STATUS_CLASS[es] + '">' + schema.statusLabel(es) + '</span></td>' + (queue ? mateTd + reqTd : '')
         + '<td class="cat-purpose" title="' + esc(schema.catLabel(r.cat) + ' — ' + (r.purpose || '')) + '"><span class="cat">' + schema.catLabel(r.cat) + '</span> <span class="purpose-inline">' + esc(r.purpose) + '</span></td>'
-        + '<td class="req-by">' + esc(r.req || '') + '</td>'
-        + '<td class="mate-no">' + (r.status === 'PENDING' && !hasMate(r) ? '<span class="mate-missing">' + t('번호 없음') + '</span>' : esc(r.mate || '—')) + '</td>'
+        + (queue ? '' : reqTd + mateTd)
         + '<td class="remark-cell" title="' + esc(schema.displayRemark(r.remark)) + '">' + (schema.displayRemark(r.remark) ? esc(schema.displayRemark(r.remark)) : '—') + '</td>'
         + '<td><div class="rowact">' + acts + '</div></td></tr>';
     }).join('');
@@ -196,6 +201,7 @@ CompApp.viewList = (function () {
       try { localStorage.setItem('compVoucherPerPage', String(state.perPage)); } catch (e) {}
       render();
     });
+    fitTable();
   }
   // 선택한 건의 상태에 맞는 버튼만 보여 준다 — 예전엔 승인 대기함에서도 인쇄·픽업 버튼까지 12개가 한 줄로
   // 나왔다. 삭제는 다른 버튼과 떨어뜨려 오른쪽 끝에 둔다.
@@ -229,6 +235,14 @@ CompApp.viewList = (function () {
       + (canAdmin ? '<button data-bulk="delete" class="bulk-danger">' + t('삭제') + '</button>' : '')
       + '</div>';
   }
+  // 표 높이를 화면에 남은 만큼으로 맞춘다 — 필터 줄이 두 줄로 넘어가거나 선택 버튼 줄이 나타나도
+  // 페이지 전체가 아래로 밀리지 않고 표 안에서만 스크롤되게.
+  function fitTable() {
+    var tw = document.querySelector('#view-list .tablewrap'); if (!tw || !$('view-list').classList.contains('active')) return;
+    var top = tw.getBoundingClientRect().top + window.scrollY;
+    tw.style.maxHeight = Math.max(180, window.innerHeight - top - $('pager').offsetHeight - 22) + 'px';
+  }
+  window.addEventListener('resize', fitTable);
   function clearFilters() { CompApp.router.resetFilterInputs(); state.page = 1; render(); }
   $('btnClearFilter').addEventListener('click', clearFilters);
 

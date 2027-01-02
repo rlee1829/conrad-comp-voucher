@@ -607,7 +607,7 @@ CompApp.workflow = (function () {
       // 넓은 창에 세 칸씩 놓는다 — 한 줄에 한 칸이던 때는 작은 화면에서 [저장]이 한참 아래에 있었다.
       wide: true,
       title: t('바우처 수정 · ') + r.serial, sub: t('변경 사유를 반드시 입력해야 저장됩니다.'), bodyHtml: '<div class="form-grid edit-grid">'
-        + '<div class="field full"><label>' + t('바우처 종류') + '</label><select id="e-product">' + prodOpts + '</select></div>'
+        + '<div class="field span2"><label>' + t('바우처 종류') + '</label><select id="e-product">' + prodOpts + '</select></div>'
         + serialField
         + '<div class="field"><label>' + t('금액 (원)') + '</label><input type="number" id="e-amount" value="' + (r.amount || 0) + '" step="1000"></div>'
         + '<div class="field"><label>' + t('만료일') + '</label>' + dateFieldHTML('e-valid', r.valid || '') + (validLocked ? '<div class="hintline">' + t('발행된 바우처의 만료일은 승인자가 [연장]으로 바꿉니다.') + '</div>' : '') + '</div>'
@@ -615,9 +615,9 @@ CompApp.workflow = (function () {
         + '<div class="field"><label>' + t('요청자') + '</label><input type="text" id="e-req" value="' + esc(r.req || '') + '"></div>'
         + '<div class="field"><label>' + t('요청자 이메일') + ' <span class="opt">' + t('(픽업 알림용)') + '</span></label><input type="text" id="e-reqmail" value="' + esc(r.reqEmail || '') + '"></div>'
         + '<div class="field"><label>' + t('Mate 승인번호') + '</label><input type="text" id="e-mate" value="' + esc(r.mate || '') + '"></div>'
+        + '<div class="field span2"><label>' + t('세부 목적') + '</label><textarea id="e-purpose" rows="1">' + esc(r.purpose || '') + '</textarea></div>'
         + '<div class="field"><label>' + t('비고') + '</label><input type="text" id="e-remark" value="' + esc(r.remark || '') + '"></div>'
         + serialHint
-        + '<div class="field full"><label>' + t('세부 목적') + '</label><textarea id="e-purpose" rows="2">' + esc(r.purpose || '') + '</textarea></div>'
         + '<div class="field full"><label>' + t('Black-out 날짜') + '</label><div id="e-blackout-editor"></div></div>'
         + '<div class="field full"><label>' + t('변경 사유') + '<span class="req">*</span></label><input type="text" id="e-reason" placeholder="' + esc(t('예: 증서번호 오타 수정 / 만료일 정정')) + '"></div></div>',
       wire: function (b) {

@@ -47,14 +47,14 @@ CompApp.router = (function () {
     else if (v === 'auditlog') { $('viewTitle').textContent = t('감사 로그'); $('viewDesc').textContent = t('전체 바우처에 걸친 작업 이력'); }
     else if (v === 'guide') { $('viewTitle').textContent = t('사용자 가이드'); $('viewDesc').textContent = t('요청자 · 승인자 · 관리자 모드별 기능 안내'); }
   }
-  function go(v) {
+  function go(v, listOpts) {
     if (v === 'importexport' && CompApp.operator && !CompApp.operator.isAdmin()) {
       toast(t('가져오기/내보내기는 관리자만 사용할 수 있습니다.'));
       v = 'list';
     }
     // 목록 화면에 "그냥" 들어오면 대기함 맥락은 사라진다. 대기함으로 들어오는 goListFiltered는
     // go('list') 이후에 다시 맥락을 세우므로, 여기서 지우는 게 모든 경로에 일관되게 먹는다.
-    if (v === 'list') state.listOpts = null;
+    if (v === 'list') state.listOpts = listOpts || null;
     state.view = v; state.selected = {};
     renderCounts();
     document.querySelectorAll('.navitem').forEach(function (n) { n.setAttribute('aria-current', n.dataset.view === v ? 'true' : 'false'); });
@@ -124,12 +124,12 @@ CompApp.router = (function () {
     $('filterStatus').value = opts.status || '';
     $('filterCat').value = opts.cat || '';
     $('filterText').value = opts.text || '';
-    state.page = 1; renderCounts(); go('list');
+    // 대기함 맥락(listOpts)은 목록을 그리기 전에 세운다 — 위쪽 숫자와 타입 탭 숫자가 그 대기함 기준으로 나오도록.
+    state.page = 1; go('list', opts.nav ? opts : null);
     // 목록으로 열되 사이드바에서는 눌린 메뉴(예: 승인 대기함)를 현재 위치로 표시하고,
     // 제목도 그 대기함 이름으로 바꾼다 — 같은 목록 화면이지만 어디에 있는지 헷갈리지 않도록.
     if (opts.nav) document.querySelectorAll('.navitem').forEach(function (x) { x.setAttribute('aria-current', x.dataset.view === opts.nav ? 'true' : 'false'); });
     if (opts.title) { $('viewTitle').textContent = famLabel(state.fam) + ' ' + t(opts.title); $('viewDesc').textContent = t(opts.desc || ''); }
-    if (opts.nav) { state.listOpts = opts; renderCounts(); }   // 타입 탭을 바꿔도 이 대기함에 그대로 머무르도록 기억
     if (!opts.silent) toast(t('목록 필터 적용'));
   }
 
