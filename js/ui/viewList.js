@@ -28,6 +28,7 @@ CompApp.viewList = (function () {
     if (state.filterPickup) out.push(t('픽업: ') + (state.filterPickup === 'OPEN' ? t('인쇄대기+픽업대기') : schema.pickupLabel(state.filterPickup)));
     if (dF || dT) out.push(dLabel + ': ' + (dF || '…') + ' ~ ' + (dT || '…'));
     if (state.filterMate) out.push(t('Mate 승인번호: ') + (state.filterMate === 'has' ? t('있음') : t('없음')));
+    if (state.filterDept) out.push(t('부서: ') + state.filterDeptLabel);
     if (state.filterMine) out.push(t('내 요청만'));
     if (ft) out.push(t('검색: ') + ft);
     return out;
@@ -39,9 +40,11 @@ CompApp.viewList = (function () {
     opts = opts || {};
     var fs = $('filterStatus').value, fc = $('filterCat').value, ft = $('filterText').value.trim().toLowerCase();
     var dField = $('filterDateField').value, dF = normDate($('fDateFrom').value), dT = normDate($('fDateTo').value);
+    var deptName = state.filterDept ? CompApp.viewOverview.deptMatcher() : null;
     var rows = records().filter(function (r) {
       if (!famMatch(r)) return false;
       if (fc && r.cat !== fc) return false;
+      if (deptName && schema.deptKey(deptName(r)) !== state.filterDept) return false;
       if (state.filterProductVal && r.product !== state.filterProductVal) return false;
       if (state.filterMine && !CompApp.operator.isMine(r)) return false;
       if (state.filterMate && !opts.ignoreMate && (state.filterMate === 'has') !== hasMate(r)) return false;
@@ -175,6 +178,9 @@ CompApp.viewList = (function () {
     cf.classList.toggle('filter-on', af.length > 0);
     cf.title = af.length ? t('적용 중: ') + af.join(' · ') : '';
     $('btnMine').setAttribute('aria-pressed', state.filterMine ? 'true' : 'false');
+    // 개요의 요청 부서별에서 넘어온 부서 — 누르면 그 조건만 풀린다.
+    var dt = $('btnDeptTag'); dt.style.display = state.filterDept ? '' : 'none';
+    if (state.filterDept) { dt.textContent = t('부서: ') + state.filterDeptLabel + ' ✕'; dt.title = t('누르면 이 부서 조건을 풉니다'); }
     renderBulkbar(rows, slice);
     var pg = $('pager');
     var pinfo = '<span class="pinfo">' + total + t('건') + ' · ' + t('한 쪽에') + ' <select id="perPageSel">' + [20, 50, 100, 200].map(function (n) { return '<option' + (n === state.perPage ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></span>';
@@ -267,6 +273,7 @@ CompApp.viewList = (function () {
     if (state.listOpts) state.listOpts.mine = state.filterMine;   // 타입 탭을 바꿔도 고른 대로 유지
     state.page = 1; render();
   });
+  $('btnDeptTag').addEventListener('click', function () { state.filterDept = ''; state.filterDeptLabel = ''; state.page = 1; render(); });
   $('listTable').addEventListener('click', function (e) {
     var s = e.target.closest('th.sortable');
     if (s) { var k = s.dataset.sort; if (state.sortKey === k) state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc'; else { state.sortKey = k; state.sortDir = 'asc'; } render(); return; }

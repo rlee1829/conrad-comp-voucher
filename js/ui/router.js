@@ -9,6 +9,7 @@ CompApp.state = {
   perPage: (function () { try { var n = parseInt(localStorage.getItem('compVoucherPerPage'), 10); return [20, 50, 100, 200].indexOf(n) >= 0 ? n : 20; } catch (e) { return 20; } })(),
   filterProductVal: '', selected: {}, ovState: { start: '', end: '' },
   filterMate: '',   // '' | has | none — 승인 대기함에서 Mate 승인번호가 적힌 건/없는 건만 보기
+  filterDept: '', filterDeptLabel: '',   // 개요의 요청 부서별에서 넘어온 부서(키·표시 이름)
   filterMine: false, // 내 요청만 보기(요청자 칸에 내 이름이 있거나 내가 등록한 건)
   filterPickup: '', // '' | TOPRINT | TOPICKUP | PICKED — 픽업 흐름 필터(상태 필터와 별개 축)
   listOpts: null,   // 지금 목록 화면이 어느 대기함으로 열린 것인지(goListFiltered 인자). 평범한 목록이면 null
@@ -112,11 +113,12 @@ CompApp.router = (function () {
   }
 
   // drill-through from overview: set filters then open list
-  function resetFilterInputs() { $('filterStatus').value = ''; $('filterCat').value = ''; state.filterProductVal = ''; $('filterText').value = ''; $('filterDateField').value = 'issued'; $('fDateFrom').value = ''; $('fDateTo').value = ''; state.filterPickup = ''; $('filterPickup').value = ''; state.filterMine = false; state.filterMate = ''; }
+  function resetFilterInputs() { $('filterStatus').value = ''; $('filterCat').value = ''; state.filterProductVal = ''; $('filterText').value = ''; $('filterDateField').value = 'issued'; $('fDateFrom').value = ''; $('fDateTo').value = ''; state.filterPickup = ''; $('filterPickup').value = ''; state.filterMine = false; state.filterMate = ''; state.filterDept = ''; state.filterDeptLabel = ''; }
   function goListFiltered(opts) {
     if (opts.fam) setScope(opts.fam);
     resetFilterInputs();
     state.filterMine = !!opts.mine;
+    state.filterDept = opts.dept || ''; state.filterDeptLabel = opts.deptLabel || '';
     // 승인 대기함은 오래 기다린 요청이 위로 오게(발행일 오름차순), 그 밖의 목록은 최근 증서번호가 위로.
     state.sortKey = opts.sortKey || 'serial'; state.sortDir = opts.sortDir || 'desc';
     state.filterPickup = opts.pickup || '';

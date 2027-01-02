@@ -149,6 +149,10 @@ CompApp.schema = (function () {
       return v.toString(16);
     });
   }
+  // 요청자 칸에서 부서만 뽑는다 — "이름 (부서)", "이름/부서", "이름, 부서". 구분 기호가 없으면 ''.
+  function deptOf(req) { var q = String(req || '').trim(); var m = /\(([^)]+)\)\s*$/.exec(q); if (m) return m[1].trim(); var i = Math.max(q.lastIndexOf('/'), q.lastIndexOf(',')); return i >= 0 ? q.slice(i + 1).trim() : ''; }
+  // 같은 부서를 다르게 적은 것(대소문자·띄어쓰기)을 한 줄로 묶는 키.
+  function deptKey(s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); }
   function money(n) { return n ? ('₩' + Number(n).toLocaleString()) : '—'; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   // 오늘 날짜는 항상 한국 시간(KST, UTC+9) 기준. toISOString()은 UTC라서 그대로 쓰면 오전 9시 전에는
@@ -206,7 +210,7 @@ CompApp.schema = (function () {
   function blackoutSummary(r) { return normalizeBlackoutTags(r).map(blackoutTagLabel).join('; '); }
 
   return {
-    CATALOG: CATALOG, CAT_LABEL: CAT_LABEL, STATUS_LABEL: STATUS_LABEL, STATUS_CLASS: STATUS_CLASS, DEFAULT_DEPTS: DEFAULT_DEPTS,
+    CATALOG: CATALOG, CAT_LABEL: CAT_LABEL, STATUS_LABEL: STATUS_LABEL, STATUS_CLASS: STATUS_CLASS, DEFAULT_DEPTS: DEFAULT_DEPTS, deptOf: deptOf, deptKey: deptKey,
     catLabel: catLabel, statusLabel: statusLabel, pickupLabel: pickupLabel,
     PICKUP_LABEL: PICKUP_LABEL, PICKUP_CLASS: PICKUP_CLASS, pickupState: pickupState, wasImported: wasImported,
     prodById: prodById, prod: prod, prodName: prodName, productFam: productFam, recordProductLabel: recordProductLabel, displayRemark: displayRemark,

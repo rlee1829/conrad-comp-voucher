@@ -74,7 +74,7 @@
       <div class="chips" id="ov-chips"></div>
       <div class="rep-grid">
         <div class="panel"><div class="phead"><h3 data-i18n="사유 카테고리별">사유 카테고리별</h3></div><div class="pbody" id="ov-cat"></div></div>
-        <div class="panel"><div class="phead"><h3 data-i18n="요청 부서별 (상위 4)">요청 부서별 (상위 4)</h3></div><div class="pbody" id="ov-dept"></div></div>
+        <div class="panel"><div class="phead"><h3 data-i18n="요청 부서별 (상위 5)">요청 부서별 (상위 5)</h3></div><div class="pbody" id="ov-dept"></div></div>
       </div>
       <div class="rep-grid">
         <div class="panel"><div class="phead"><h3 data-i18n="바우처 종류별 발행">바우처 종류별 발행</h3></div><div class="pbody" id="ov-prod"></div></div>
@@ -117,6 +117,7 @@
             <option value="PICKED" data-i18n="픽업완료">픽업완료</option>
           </select>
           <button class="btn btn-ghost btn-sm" id="btnMine" type="button" aria-pressed="false" data-i18n="내 요청만" data-i18n-title="요청자 칸에 내 이름이 있거나 내가 등록한 건만 봅니다" title="요청자 칸에 내 이름이 있거나 내가 등록한 건만 봅니다">내 요청만</button>
+          <button class="btn btn-ghost btn-sm" id="btnDeptTag" type="button" aria-pressed="true" style="display:none"></button>
           <input type="search" id="filterText" data-i18n-ph="증서번호·목적·요청자·Mate·비고" placeholder="증서번호·목적·요청자·Mate·비고">
           <select id="filterDateField">
             <option value="issued" data-i18n="발행일">발행일</option>

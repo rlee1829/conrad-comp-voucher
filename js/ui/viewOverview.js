@@ -13,6 +13,13 @@ CompApp.viewOverview = (function () {
   function records() { return CompApp.db.cache.records; }
   function famMatch(r) { return CompApp.router.famMatch(r); }
 
+  // 요청자 칸에서 부서 이름을 돌려주는 함수를 만든다. 구분 기호 없이 한 단어만 적힌 칸("HR")은
+  // 다른 건에서 부서로 쓰인 이름일 때만 부서로 보고, 사람 이름만 적힌 칸은 ''(집계에서 빠짐).
+  function deptMatcher() {
+    var known = {}; schema.DEFAULT_DEPTS.forEach(function (d) { known[schema.deptKey(d)] = 1; });
+    records().forEach(function (r) { var k = schema.deptKey(schema.deptOf(r.req)); if (k) known[k] = 1; });
+    return function (r) { var d = schema.deptOf(r.req); if (d) return d; var q = String(r.req || '').trim(); return known[schema.deptKey(q)] ? q : ''; };
+  }
   function ovDefault() { var today = todayStr(); return { start: today.slice(0, 8) + '01', end: today }; }  // 둘 다 같은 기준(KST)에서
   function render() {
     if (!state.ovState.start) { var def = ovDefault(); state.ovState = def; setDate('ov-start', def.start); setDate('ov-end', def.end); }
@@ -26,10 +33,12 @@ CompApp.viewOverview = (function () {
     rs.forEach(function (r) { if (!cats[r.cat]) cats[r.cat] = { n: 0 }; cats[r.cat].n++; });
     $('ov-cat').innerHTML = '<table class="minitable"><thead><tr><th>' + t('카테고리') + '</th><th class="num">' + t('건수') + '</th></tr></thead><tbody>'
       + Object.keys(CAT_LABEL).map(function (c) { return '<tr class="clickable" data-drill="cat" data-val="' + c + '"><td><span class="link-btn">' + schema.catLabel(c) + '</span></td><td class="num">' + cats[c].n + '</td></tr>'; }).join('') + '</tbody></table>';
-    var depts = {}; rs.forEach(function (r) { var m = /\(([^)]+)\)\s*$/.exec(r.req || ''); var d = m ? m[1].trim() : (r.req || t('미상')); depts[d] = (depts[d] || 0) + 1; });
-    var arr = Object.keys(depts).map(function (d) { return { d: d, n: depts[d] }; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 4);
-    $('ov-dept').innerHTML = arr.length ? '<table class="minitable"><thead><tr><th>' + t('부서/요청자') + '</th><th class="num">' + t('건수') + '</th></tr></thead><tbody>'
-      + arr.map(function (x) { return '<tr class="clickable" data-drill="text" data-val="' + esc(x.d) + '"><td><span class="link-btn">' + esc(x.d) + '</span></td><td class="num">' + x.n + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="empty">' + t('데이터 없음') + '</div>';
+    var deptName = deptMatcher(), depts = {};
+    rs.forEach(function (r) { var name = deptName(r); if (!name) return; var k = schema.deptKey(name); var g = depts[k] || (depts[k] = { n: 0, sp: {} }); g.n++; g.sp[name] = (g.sp[name] || 0) + 1; });
+    // 표시 이름은 가장 많이 쓰인 표기.
+    var arr = Object.keys(depts).map(function (k) { var sp = depts[k].sp; var d = Object.keys(sp).sort(function (a, b) { return sp[b] - sp[a]; })[0]; return { k: k, d: d, n: depts[k].n }; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 5);
+    $('ov-dept').innerHTML = arr.length ? '<table class="minitable"><thead><tr><th>' + t('부서') + '</th><th class="num">' + t('건수') + '</th></tr></thead><tbody>'
+      + arr.map(function (x) { return '<tr class="clickable" data-drill="dept" data-val="' + esc(x.k) + '" data-label="' + esc(x.d) + '"><td><span class="link-btn">' + esc(x.d) + '</span></td><td class="num">' + x.n + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="empty">' + t('데이터 없음') + '</div>';
     // 바우처 종류별 집계 — 가져온 레코드는 카탈로그 id(product)가 비어 있고 원문 텍스트(productText)만
     // 있을 수 있으므로, id가 아니라 화면에 실제 표시되는 라벨(recordProductLabel)로 묶는다. 그래야
     // Room 바우처처럼 원문 설명만 있는 항목이 빈 칸으로 뭉치지 않고 종류별로 정확히 집계된다.
@@ -51,8 +60,9 @@ CompApp.viewOverview = (function () {
     var kind = tr.dataset.drill, val = tr.dataset.val;
     if (kind === 'cat') CompApp.router.goListFiltered({ cat: val });
     else if (kind === 'used') CompApp.router.goListFiltered({ text: val, status: 'USED' });
+    else if (kind === 'dept') CompApp.router.goListFiltered({ dept: val, deptLabel: tr.dataset.label });
     else if (kind === 'text') CompApp.router.goListFiltered({ text: val });
   });
 
-  return { render: render };
+  return { render: render, deptMatcher: deptMatcher };
 })();
