@@ -442,6 +442,10 @@
 
   /* 실물 바우처: 170×80mm 전용 용지에 문구만 겹쳐 찍는다 (js/ui/voucherPrint.js) */
   .modal.modal-wide{max-width:760px;}
+  .edit-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px;}
+  .edit-grid .field{margin-bottom:11px;}
+  .edit-grid textarea{min-height:0;}
+  @media (max-width:720px){.edit-grid{grid-template-columns:1fr;}}
   .pv-card{position:relative;width:170mm;height:80mm;overflow:hidden;background:#fff;color:#000;font-family:'Leelawadee UI','Segoe UI',sans-serif;font-weight:350;}
   .pv-inner{position:absolute;inset:0;}
   .pv-line{position:absolute;text-align:center;white-space:pre-line;text-wrap:balance;}

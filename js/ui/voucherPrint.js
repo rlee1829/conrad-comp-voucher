@@ -189,7 +189,7 @@ CompApp.voucherPrint = (function () {
     var order = list.slice().sort(serialSort).map(function (r) { return r.serial; }).join(' → ');
     function readOffset(b) { return { x: parseFloat(b.querySelector('#pv-off-x').value) || 0, y: parseFloat(b.querySelector('#pv-off-y').value) || 0 }; }
     modal({
-      wide: true,
+      wide: true, noEnter: true,   // 실물 용지에 찍는 창이라 Enter로는 인쇄하지 않는다
       title: t('바우처 인쇄'), sub: list.length + t('건 · 문구를 확인한 뒤 인쇄하세요. 증서번호는 용지에 이미 찍혀 있어 인쇄하지 않습니다.'),
       bodyHtml: '<div class="modal-hint">' + t('용지 투입 순서: ') + '<b>' + esc(order) + '</b></div>'
         + groups.map(groupHTML).join('')

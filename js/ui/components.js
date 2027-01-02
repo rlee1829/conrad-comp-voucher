@@ -69,6 +69,7 @@ CompApp.ui = (function () {
   // ---- generic modal ----
   function modal(o) {
     $('genModal').classList.toggle('modal-wide', !!o.wide);
+    $('genModal').dataset.noEnter = o.noEnter ? '1' : '';
     $('gen-title').textContent = o.title || '';
     var sub = $('gen-sub'); if (o.sub) { sub.textContent = o.sub; sub.style.display = 'block'; } else sub.style.display = 'none';
     $('gen-body').innerHTML = o.bodyHtml || ''; $('gen-err').textContent = ''; wireDateBoxes($('gen-body'));
@@ -83,9 +84,40 @@ CompApp.ui = (function () {
     });
     $('genBackdrop').classList.add('show');
     if (o.wire) o.wire($('gen-body'));
+    // 창이 열리면 첫 입력 칸에 커서를 둔다(각 창이 따로 정한 칸이 있으면 그대로) — 바로 입력하고 Enter로 끝낼 수 있게.
+    if (!$('gen-body').contains(document.activeElement)) {
+      var first = $('gen-body').querySelector('input:not([disabled]):not(.dp-native):not([type=checkbox]):not([type=file]), textarea:not([disabled])');
+      if (first) first.focus(); else if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    }
     function close() { $('genBackdrop').classList.remove('show'); }
     return close;
   }
+
+  // ---- 창의 키보드 조작 ----
+  // Esc = 첫 버튼(취소·닫기), 입력 칸에서 Enter = 마지막 버튼(승인·저장 등 그 창의 주 동작).
+  // 입력 칸 바로 옆에 [추가]·[메일 열기] 같은 버튼이 붙어 있으면 Enter는 그 버튼을 누른다.
+  // 한글 조합 중의 Enter(글자 확정)는 건드리지 않는다.
+  document.addEventListener('keydown', function (e) {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key !== 'Escape' && e.key !== 'Enter') return;
+    var el = e.target, isText = el && el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'file';
+    if ($('genBackdrop').classList.contains('show')) {
+      var btns = $('gen-actions').querySelectorAll('button');
+      if (e.key === 'Escape') { if (btns.length) { e.preventDefault(); btns[0].click(); } return; }
+      if (!isText || !$('gen-body').contains(el) || $('genModal').dataset.noEnter) return;
+      var next = el.nextElementSibling;
+      if (next && next.tagName === 'BUTTON') { e.preventDefault(); next.click(); return; }
+      var last = btns[btns.length - 1];
+      if (last && /btn-primary|btn-danger/.test(last.className)) { e.preventDefault(); last.click(); }
+      return;
+    }
+    var op = $('opBackdrop');
+    if (op && op.classList.contains('show')) {
+      // 담당자 등록 창: 이미 등록된 사람만 Esc로 닫을 수 있다(처음엔 등록해야 쓸 수 있으므로).
+      if (e.key === 'Escape') { if (CompApp.operator && CompApp.operator.getOp()) op.classList.remove('show'); return; }
+      if (isText && op.contains(el)) { e.preventDefault(); $('op-save').click(); }
+    }
+  });
 
   // ---- black-out tag editor (G: structured black-out input) ----
   // Renders into containerEl: existing tag chips (removable) + a preset-add row, a date-range-add
